@@ -6,6 +6,7 @@ mod editor;
 mod grid;
 mod history;
 mod install;
+mod scripts;
 
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
@@ -1358,6 +1359,17 @@ pub fn run() {
             ai::set_ai_settings,
             ai::ai_review,
             ai::ai_draft,
+            scripts::python_info,
+            scripts::run_script,
+            scripts::list_scripts,
+            scripts::read_script,
+            scripts::save_script,
+            scripts::delete_script,
+            scripts::list_plugins,
+            scripts::install_plugin,
+            scripts::remove_plugin,
+            scripts::set_plugin_enabled,
+            scripts::run_plugin,
             history::history,
             history::save_version,
             history::restore_version,

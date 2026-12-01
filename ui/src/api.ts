@@ -627,6 +627,17 @@ export const api = {
   aiGlyphs: () => invoke<AiGlyph[]>("ai_glyphs"),
   aiReview: (sheet: string) => invoke<AiReview>("ai_review", { sheet }),
   aiSpacing: (proof: string, sample: string) => invoke<AiProposals>("ai_spacing", { proof, sample }),
+  pythonInfo: (python: string | null) => invoke<PythonInfo | null>("python_info", { python }),
+  runScript: (code: string, selection: string[], python: string | null) => invoke<ScriptRun>("run_script", { code, selection, python }),
+  listScripts: () => invoke<{ name: string }[]>("list_scripts"),
+  readScript: (name: string) => invoke<string>("read_script", { name }),
+  saveScript: (name: string, code: string) => invoke<string>("save_script", { name, code }),
+  deleteScript: (name: string) => invoke<void>("delete_script", { name }),
+  listPlugins: () => invoke<Plugin[]>("list_plugins"),
+  installPlugin: (folder: string) => invoke<Plugin[]>("install_plugin", { folder }),
+  removePlugin: (id: string) => invoke<Plugin[]>("remove_plugin", { id }),
+  setPluginEnabled: (id: string, enabled: boolean) => invoke<Plugin[]>("set_plugin_enabled", { id, enabled }),
+  runPlugin: (id: string, selection: string[], python: string | null) => invoke<ScriptRun>("run_plugin", { id, selection, python }),
   history: () => invoke<HistoryView>("history"),
   saveVersion: (name: string, note: string, created: string) => invoke<HistoryView>("save_version", { name, note, created }),
   restoreVersion: (id: number, created: string) => invoke<HistoryView>("restore_version", { id, created }),
@@ -751,6 +762,30 @@ export interface AiReview {
   summary: string;
   items: AiReviewItem[];
   usage: AiUsage;
+}
+
+export interface PythonInfo {
+  python: string;
+  version: string;
+  /** Where saved scripts and plug-ins are kept. */
+  folder: string;
+}
+
+export interface ScriptRun {
+  output: string;
+  ok: boolean;
+  timedOut: boolean;
+  changed: boolean;
+}
+
+export interface Plugin {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  kind: "script" | "filter";
+  enabled: boolean;
+  problem?: string;
 }
 
 export interface Version {

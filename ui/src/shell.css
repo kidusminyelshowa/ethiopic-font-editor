@@ -3872,3 +3872,98 @@ body.kerning .side-list {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- Scripts and plug-ins ---------- */
+.script-panel.wide {
+  width: min(860px, calc(100vw - 32px));
+}
+.script-code,
+.script-output {
+  margin: 0 16px 10px;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.5;
+  border-radius: 8px;
+}
+.script-code {
+  flex-shrink: 0;
+  resize: vertical;
+  color: var(--ink);
+  background: var(--cell);
+  border: 1px solid var(--hairline);
+  padding: 10px 12px;
+  tab-size: 4;
+}
+.script-output {
+  min-height: 60px;
+  max-height: 180px;
+  overflow: auto;
+  white-space: pre-wrap;
+  padding: 8px 12px;
+  background: var(--ground);
+  color: var(--ink-soft);
+}
+.script-output.failed {
+  color: #e5484d;
+}
+.script-panel .shortcuts-foot input {
+  width: 160px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--ink);
+  background: var(--cell);
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  padding: 5px 10px;
+}
+.script-python {
+  font-size: 12px;
+}
+.script-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 16px 12px;
+  max-height: 52vh;
+  overflow: auto;
+}
+.script-row {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--cell);
+}
+.script-row.off {
+  opacity: 0.7;
+}
+.script-text {
+  min-width: 0;
+}
+.script-actions {
+  display: flex;
+  gap: 6px;
+}
+.script-problem {
+  color: #e5484d;
+  font-size: 12px;
+}
+.script-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px 12px;
+}
+.script-bar input {
+  flex: 0 1 200px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--ink);
+  background: var(--cell);
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  padding: 5px 10px;
+}

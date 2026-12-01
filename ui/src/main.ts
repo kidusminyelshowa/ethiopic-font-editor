@@ -53,7 +53,7 @@ import {
 } from "./editorSide";
 import { checkForUpdate } from "./updater";
 import { setupChrome } from "./chrome";
-import { keysFor, onShortcuts, showKeys } from "./shortcuts";
+import { keysFor, macKeyLabels, onShortcuts, showKeys } from "./shortcuts";
 import { applyFind, find, initFind, loadOrganize, markSection } from "./findBar";
 import { MARK_COLORS, glyphName, unicodeOf, type GlyphMark } from "./organize";
 import { initProof, setProofFont } from "./proof";
@@ -66,6 +66,7 @@ import { alternatesSection } from "./alternates";
 import { fontInfoSections } from "./fontInfo";
 import { showQaReport } from "./qa";
 import { showExportProfiles } from "./exportProfiles";
+import { showMacroPanel, showPlugins, showScripts, type ScriptHost } from "./scripts";
 import { showComments, showHistory, type HistoryHost } from "./history";
 import { parseTarget, runDraft, runReview, runSpacing, showAiSettings, type AiHost } from "./ai";
 import { anchorsSection, builtSection } from "./anchorSide";
@@ -1976,6 +1977,40 @@ function commentKey(): string | null {
   return null;
 }
 
+/** Drawings a script or filter works on: the open drawing, or what is selected in the grid. */
+function scriptSelection(): string[] {
+  if (state.view === "editor" && ui.drawingSelect.value) return [ui.drawingSelect.value];
+  if (state.multi.length) return state.multi.map((t) => `${t.kind}:${t.id}`);
+  if (state.selectedSymbol) return [`symbol:${state.selectedSymbol}`];
+  if (state.selected) return [`base:${baseOf(state.selected.family)}`];
+  return [];
+}
+
+const scriptHost: ScriptHost = {
+  pythonInfo: api.pythonInfo,
+  run: api.runScript,
+  listScripts: api.listScripts,
+  readScript: api.readScript,
+  saveScript: api.saveScript,
+  deleteScript: api.deleteScript,
+  listPlugins: api.listPlugins,
+  installPlugin: api.installPlugin,
+  removePlugin: api.removePlugin,
+  setPluginEnabled: api.setPluginEnabled,
+  runPlugin: api.runPlugin,
+  chooseFolder: async () => {
+    const d = await openDialog({ directory: true, title: "Plug-in folder" });
+    return d && !Array.isArray(d) ? d : null;
+  },
+  selection: scriptSelection,
+  reload: async () => {
+    await reloadAll();
+    void refreshProof();
+    void refreshProjectInfo();
+  },
+  toast,
+};
+
 const historyHost: HistoryHost = {
   history: api.history,
   saveVersion: api.saveVersion,
@@ -2467,6 +2502,7 @@ function refreshToolTitles(): void {
   });
 }
 refreshToolTitles();
+macKeyLabels();
 onShortcuts(refreshToolTitles);
 
 document.querySelectorAll<HTMLElement>("[data-menu]").forEach((b) =>
@@ -2476,6 +2512,9 @@ document.querySelectorAll<HTMLElement>("[data-menu]").forEach((b) =>
     else if (m === "ai-spacing") void runSpacing(aiHost);
     else if (m === "ai-draft") void runDraft(aiHost);
     else if (m === "history") void showHistory(historyHost);
+    else if (m === "macro") void showMacroPanel(scriptHost);
+    else if (m === "scripts") void showScripts(scriptHost);
+    else if (m === "plugins") void showPlugins(scriptHost);
     else if (m === "comments") void showComments(historyHost, commentKey() ?? undefined);
     else if (m === "all-comments") void showComments(historyHost);
     else if (m === "ai-settings") void showAiSettings(aiHost);

@@ -123,5 +123,23 @@ export function resetBindings(): void {
   save();
 }
 
-/** For display: `Ctrl+Shift+O` as `Ctrl Shift O`. */
-export const showKeys = (keys: string) => keys.split("+").join(" ") || "None";
+/** Whether the app runs on a Mac, where Ctrl is shown as ⌘. */
+export const isMac = (platform = typeof navigator === "undefined" ? "" : navigator.platform || navigator.userAgent) => /Mac|iPhone|iPad/.test(platform);
+
+const MAC_KEYS: Record<string, string> = { Ctrl: "⌘", Alt: "⌥", Shift: "⇧" };
+
+/** For display: `Ctrl+Shift+O` as `Ctrl Shift O`, or `⌘ ⇧ O` on a Mac. */
+export const showKeys = (keys: string, mac = isMac()) =>
+  keys
+    .split("+")
+    .filter(Boolean)
+    .map((k) => (mac ? (MAC_KEYS[k] ?? k) : k))
+    .join(mac ? "" : " ") || "None";
+
+/** Rewrite the key labels written into the page (`<kbd>Ctrl S</kbd>`) for a Mac. */
+export function macKeyLabels(root: ParentNode = document): void {
+  if (!isMac()) return;
+  root.querySelectorAll("kbd").forEach((k) => {
+    k.textContent = showKeys((k.textContent ?? "").trim().split(/\s+/).join("+"), true);
+  });
+}

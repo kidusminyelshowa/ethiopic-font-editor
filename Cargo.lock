@@ -905,6 +905,7 @@ dependencies = [
  "fidel-ai",
  "fidel-core",
  "fidel-export",
+ "fidel-script",
  "serde",
  "serde_json",
  "tauri",
@@ -992,6 +993,16 @@ dependencies = [
  "skrifa",
  "thiserror 2.0.21",
  "write-fonts 0.56.0",
+]
+
+[[package]]
+name = "fidel-script"
+version = "0.1.0"
+dependencies = [
+ "fidel-core",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

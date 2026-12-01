@@ -28,3 +28,14 @@ describe("shortcuts", () => {
     expect(keysFor("tool.pen")).toBe("P");
   });
 });
+
+describe("key labels", () => {
+  it("shows Ctrl as ⌘ on a Mac", async () => {
+    const { isMac, showKeys } = await import("./shortcuts");
+    expect(isMac("MacIntel")).toBe(true);
+    expect(isMac("Win32")).toBe(false);
+    expect(showKeys("Ctrl+Shift+O", false)).toBe("Ctrl Shift O");
+    expect(showKeys("Ctrl+Shift+O", true)).toBe("⌘⇧O");
+    expect(showKeys("", true)).toBe("None");
+  });
+});
