@@ -16,8 +16,8 @@ jobs:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --check
-      - run: cargo clippy -p fidel-core -p fidel-export -p fidel-ai -p fidel-script --all-targets -- -D warnings
-      - run: cargo test -p fidel-core -p fidel-export -p fidel-ai -p fidel-script
+      - run: cargo clippy -p fidel-core -p fidel-export -p fidel-ai -p fidel-script -p hohe-thumbnail --all-targets -- -D warnings
+      - run: cargo test -p fidel-core -p fidel-export -p fidel-ai -p fidel-script -p hohe-thumbnail
 
   app:
     name: Desktop app (${{ matrix.name }})
@@ -42,6 +42,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: npm ci
       - run: npm test
+      # The Windows bundle includes the Explorer thumbnail DLL, which the
+      # app's build script expects to exist.
+      - if: runner.os == 'Windows'
+        run: cargo build --release -p hohe-thumbnail
       - run: cargo test -p ethiopic-font-editor
       # Signed updater files are only made by the release workflow.
       - run: npx tauri build --bundles ${{ matrix.bundles }} --config '{"bundle":{"createUpdaterArtifacts":false}}'

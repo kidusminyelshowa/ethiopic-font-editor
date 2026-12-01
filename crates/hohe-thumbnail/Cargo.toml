@@ -1,0 +1,25 @@
+[package]
+name = "hohe-thumbnail"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Explorer thumbnails for .kid files"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+png = "0.17"
+zip = { version = "9", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows-core = "0.58"
+windows = { version = "0.58", features = [
+  "implement",
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_UI_Shell",
+  "Win32_UI_Shell_PropertiesSystem",
+] }
