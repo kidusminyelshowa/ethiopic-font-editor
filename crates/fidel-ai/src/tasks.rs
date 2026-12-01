@@ -6,7 +6,7 @@ use fidel_core::Project;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::client::{AiError, Claude, Usage};
+use crate::client::{AiError, Ask, Usage};
 use crate::measure::{glyph_table, table_text};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -120,7 +120,7 @@ only for pairs that still collide or gape after that spacing, using characters f
 negative kerning tightens. Keep changes few and give a short reason for each. At most 40 spacing changes and 40 pairs.";
 
 /// Sheet of glyphs in, notes per character out.
-pub fn review(claude: &Claude, project: &Project, sheet_png: &str) -> Result<Review, AiError> {
+pub fn review(claude: &dyn Ask, project: &Project, sheet_png: &str) -> Result<Review, AiError> {
     let rows = glyph_table(project);
     if rows.is_empty() {
         return Err(AiError::BadAnswer("Nothing is drawn yet.".into()));
@@ -146,7 +146,7 @@ pub fn read_review(v: &Value, usage: Usage) -> Result<Review, AiError> {
 /// Text set in the font in, spacing and kerning proposals out. Proposals
 /// for characters the project does not have are dropped.
 pub fn propose_spacing(
-    claude: &Claude,
+    claude: &dyn Ask,
     project: &Project,
     proof_png: &str,
     sample: &str,

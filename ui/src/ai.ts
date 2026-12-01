@@ -2,12 +2,13 @@
 // kerning proposals the designer picks from. Pictures are drawn here with
 // the live proof font and sent with the glyph table.
 
-import type { AiGlyph, AiProposals, AiReview, AiStatus, AiUsage, DrawingTarget } from "./api";
+import type { AiGlyph, AiProposals, AiProvider, AiReview, AiStatus, AiUsage, DrawingTarget } from "./api";
 import { el } from "./dom";
 
-/** Opus 5.5 prices: $4 per million input tokens, $20 per million output. */
+/** What a run cost, as the provider reported it. */
 export function cost(u: AiUsage): string {
-  const d = (u.inputTokens * 4 + u.outputTokens * 20) / 1_000_000;
+  const d = u.costUsd ?? 0;
+  if (d <= 0) return "free";
   return d < 0.01 ? "under 1¢" : `$${d.toFixed(2)}`;
 }
 
@@ -88,7 +89,8 @@ export function spacingSample(glyphs: string[]): string[] {
 
 export interface AiHost {
   status: () => Promise<AiStatus>;
-  setKey: (key: string) => Promise<void>;
+  setKey: (provider: AiProvider, key: string) => Promise<void>;
+  setSettings: (provider: AiProvider, model: string) => Promise<void>;
   glyphs: () => Promise<AiGlyph[]>;
   family: () => string | null;
   review: (sheet: string) => Promise<AiReview>;
@@ -114,33 +116,71 @@ function dialog(title: string, body: HTMLElement[], foot: HTMLElement[]) {
   return d;
 }
 
-/** The API key, kept on this computer. */
+const PROVIDERS: [AiProvider, string, string][] = [
+  ["anthropic", "Claude (Anthropic)", "Anthropic API key"],
+  ["openrouter", "OpenRouter", "OpenRouter API key"],
+];
+
+/** Provider, model and API key, kept on this computer. */
 export async function showAiSettings(host: AiHost, then?: () => void) {
   const st = await host.status();
-  const input = el("input", { type: "password", placeholder: st.hasKey ? "Saved. Paste a new key to replace it" : "sk-ant-…", spellcheck: "false", autocomplete: "off" }) as HTMLInputElement;
-  const note = el(
-    "p",
-    { class: "shortcuts-note" },
-    st.fromEnv
-      ? "Using the key in ANTHROPIC_API_KEY."
-      : "Your Anthropic API key stays on this computer. Each review or proposal costs a few cents, shown after it runs.",
-  );
+  let provider: AiProvider = st.provider;
+  const pick = el("select", {}) as HTMLSelectElement;
+  for (const [id, name] of PROVIDERS) pick.append(el("option", { value: id }, name));
+  pick.value = provider;
+  const model = el("input", { type: "text", value: st.provider === "openrouter" ? st.model : "", placeholder: st.defaultOpenrouterModel, spellcheck: "false" }) as HTMLInputElement;
+  const modelField = el("label", { class: "field" }, el("span", {}, "Model"), model);
+  const keyLabel = el("span", {}, "");
+  const input = el("input", { type: "password", spellcheck: "false", autocomplete: "off" }) as HTMLInputElement;
+  const note = el("p", { class: "shortcuts-note" }, "");
+  const show = () => {
+    const isOpen = provider === "openrouter";
+    modelField.hidden = !isOpen;
+    keyLabel.textContent = PROVIDERS.find(([id]) => id === provider)![2];
+    const same = provider === st.provider;
+    input.placeholder = same && st.hasKey ? "Saved. Paste a new key to replace it" : isOpen ? "sk-or-…" : "sk-ant-…";
+    note.textContent = isOpen
+      ? "OpenRouter runs many models, including free ones. Free models have daily limits, and some providers may keep what you send. Pick a model that accepts images."
+      : same && st.fromEnv
+        ? "Using the key in ANTHROPIC_API_KEY."
+        : "Claude Opus 5.5. Each review or proposal costs a few cents, shown after it runs.";
+  };
+  pick.addEventListener("change", () => {
+    provider = pick.value as AiProvider;
+    show();
+  });
+  show();
   const save = el("button", { class: "pill small" }, "Save");
   const forget = el("button", { class: "pill small ghost" }, "Remove key");
   forget.hidden = !st.hasKey || st.fromEnv;
-  const d = dialog("AI assistance", [note, el("div", { class: "ai-body" }, el("label", { class: "field" }, el("span", {}, "Anthropic API key"), input), el("p", { class: "subtle" }, `Model: ${st.model}`))], [forget, el("span", { class: "grow" }), save]);
+  const box = dialog(
+    "AI assistance",
+    [
+      note,
+      el(
+        "div",
+        { class: "ai-body" },
+        el("label", { class: "field" }, el("span", {}, "Provider"), pick),
+        modelField,
+        el("label", { class: "field" }, keyLabel, input),
+        el("p", { class: "subtle" }, "Keys stay on this computer."),
+      ),
+    ],
+    [forget, el("span", { class: "grow" }), save],
+  );
   save.addEventListener("click", async () => {
     try {
-      if (input.value.trim()) await host.setKey(input.value.trim());
-      d.remove();
+      await host.setSettings(provider, provider === "openrouter" ? model.value.trim() : "");
+      if (input.value.trim()) await host.setKey(provider, input.value.trim());
+      box.remove();
       then?.();
     } catch (e) {
       host.toast(String(e), "error");
     }
   });
   forget.addEventListener("click", async () => {
-    await host.setKey("");
-    d.remove();
+    await host.setKey(provider, "");
+    box.remove();
     host.toast("Removed the API key.");
   });
   input.focus();
@@ -171,7 +211,7 @@ export async function runReview(host: AiHost) {
   const glyphs = (await host.glyphs()).map((g) => g.ch).slice(0, 400);
   if (!glyphs.length) return host.toast("Draw some glyphs first.", "error");
   await document.fonts.load(`52px "${family}"`);
-  const wait = busy("AI review", `Claude is looking at ${glyphs.length} glyphs. This takes up to a minute.`);
+  const wait = busy("AI review", `Looking at ${glyphs.length} glyphs. This takes up to a minute.`);
   try {
     const r = await host.review(renderSheet(family, glyphs));
     wait.remove();
@@ -206,7 +246,7 @@ export async function runSpacing(host: AiHost) {
   const lines = spacingSample(glyphs);
   if (!lines.length) return host.toast("Draw some letters first.", "error");
   await document.fonts.load(`44px "${family}"`);
-  const wait = busy("AI spacing", "Claude is reading the spacing. This takes up to a minute.");
+  const wait = busy("AI spacing", "Reading the spacing. This takes up to a minute.");
   try {
     const r = await host.spacing(renderProof(family, lines), lines.join("\n"));
     wait.remove();

@@ -1,56 +1,123 @@
-//! AI assistance commands. The API key stays on this computer, in the
-//! app's config folder, and never goes to the web view.
+//! AI assistance commands. API keys stay on this computer, in the app's
+//! config folder, and never go to the web view.
 
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 
 use crate::{err, AppState, CmdResult};
 
-const KEY_FILE: &str = "anthropic-key.txt";
+const SETTINGS_FILE: &str = "ai-settings.json";
 
-fn key_path(app: &AppHandle) -> CmdResult<PathBuf> {
-    Ok(app.path().app_config_dir().map_err(err)?.join(KEY_FILE))
+/// Which service answers, and which model on OpenRouter.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AiSettings {
+    /// "anthropic" or "openrouter".
+    provider: String,
+    /// The OpenRouter model id; empty uses the default.
+    model: String,
 }
 
-fn read_key(path: &Path) -> Option<String> {
-    let saved = std::fs::read_to_string(path).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
-    saved.or_else(|| std::env::var("ANTHROPIC_API_KEY").ok().filter(|s| !s.trim().is_empty()))
+fn config_dir(app: &AppHandle) -> CmdResult<PathBuf> {
+    app.path().app_config_dir().map_err(err)
+}
+
+fn key_file(provider: &str) -> &'static str {
+    if provider == "openrouter" {
+        "openrouter-key.txt"
+    } else {
+        "anthropic-key.txt"
+    }
+}
+
+fn env_var(provider: &str) -> &'static str {
+    if provider == "openrouter" {
+        "OPENROUTER_API_KEY"
+    } else {
+        "ANTHROPIC_API_KEY"
+    }
+}
+
+fn saved_key(dir: &Path, provider: &str) -> Option<String> {
+    std::fs::read_to_string(dir.join(key_file(provider)))
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+fn env_key(provider: &str) -> Option<String> {
+    std::env::var(env_var(provider)).ok().filter(|s| !s.trim().is_empty())
+}
+
+fn read_settings(dir: &Path) -> AiSettings {
+    let mut s: AiSettings = std::fs::read_to_string(dir.join(SETTINGS_FILE))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default();
+    if s.provider != "openrouter" {
+        s.provider = "anthropic".into();
+    }
+    s
 }
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AiStatus {
+    provider: String,
+    /// The model that will answer.
+    model: String,
     has_key: bool,
-    /// The key comes from the ANTHROPIC_API_KEY environment variable.
+    /// The key comes from an environment variable.
     from_env: bool,
-    model: &'static str,
+    default_openrouter_model: &'static str,
 }
 
 #[tauri::command]
 pub fn ai_status(app: AppHandle) -> CmdResult<AiStatus> {
-    let path = key_path(&app)?;
-    let saved = path.exists();
+    let dir = config_dir(&app)?;
+    let s = read_settings(&dir);
+    let saved = saved_key(&dir, &s.provider).is_some();
+    let env = env_key(&s.provider).is_some();
+    let model = if s.provider == "openrouter" {
+        if s.model.trim().is_empty() {
+            fidel_ai::openrouter::DEFAULT_MODEL.to_string()
+        } else {
+            s.model.trim().to_string()
+        }
+    } else {
+        fidel_ai::client::MODEL.to_string()
+    };
     Ok(AiStatus {
-        has_key: read_key(&path).is_some(),
-        from_env: !saved && read_key(&path).is_some(),
-        model: fidel_ai::client::MODEL,
+        provider: s.provider,
+        model,
+        has_key: saved || env,
+        from_env: !saved && env,
+        default_openrouter_model: fidel_ai::openrouter::DEFAULT_MODEL,
     })
 }
 
-/// Save the key, or forget it with an empty one.
+/// Choose the provider and the OpenRouter model.
 #[tauri::command]
-pub fn set_ai_key(app: AppHandle, key: String) -> CmdResult<()> {
-    let path = key_path(&app)?;
+pub fn set_ai_settings(app: AppHandle, provider: String, model: String) -> CmdResult<()> {
+    let dir = config_dir(&app)?;
+    std::fs::create_dir_all(&dir).map_err(err)?;
+    let s = AiSettings { provider, model: model.trim().to_string() };
+    std::fs::write(dir.join(SETTINGS_FILE), serde_json::to_string_pretty(&s).map_err(err)?).map_err(err)
+}
+
+/// Save a provider's key, or forget it with an empty one.
+#[tauri::command]
+pub fn set_ai_key(app: AppHandle, provider: String, key: String) -> CmdResult<()> {
+    let dir = config_dir(&app)?;
+    let path = dir.join(key_file(&provider));
     let key = key.trim();
     if key.is_empty() {
         let _ = std::fs::remove_file(&path);
         return Ok(());
     }
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(err)?;
-    }
+    std::fs::create_dir_all(&dir).map_err(err)?;
     std::fs::write(&path, key).map_err(err)?;
     #[cfg(unix)]
     {
@@ -60,29 +127,38 @@ pub fn set_ai_key(app: AppHandle, key: String) -> CmdResult<()> {
     Ok(())
 }
 
-/// The glyphs Claude would see, with their measurements.
+/// The chosen service, ready to ask.
+fn assistant(app: &AppHandle) -> CmdResult<Box<dyn fidel_ai::Ask>> {
+    let dir = config_dir(app)?;
+    let s = read_settings(&dir);
+    let key = saved_key(&dir, &s.provider)
+        .or_else(|| env_key(&s.provider))
+        .ok_or_else(|| fidel_ai::AiError::NoKey.to_string())?;
+    Ok(if s.provider == "openrouter" {
+        Box::new(fidel_ai::OpenRouter::new(key, s.model).map_err(err)?)
+    } else {
+        Box::new(fidel_ai::Claude::new(key).map_err(err)?)
+    })
+}
+
+/// The glyphs the model would see, with their measurements.
 #[tauri::command]
 pub fn ai_glyphs(state: State<'_, AppState>) -> Vec<fidel_ai::GlyphRow> {
     fidel_ai::glyph_table(&state.project())
 }
 
-fn claude(app: &AppHandle) -> CmdResult<fidel_ai::Claude> {
-    let key = read_key(&key_path(app)?).ok_or_else(|| fidel_ai::AiError::NoKey.to_string())?;
-    fidel_ai::Claude::new(key).map_err(err)
-}
-
 /// Review the font: a PNG sheet of the drawn glyphs (base64) and the
-/// glyph table go to Claude; notes per character come back.
+/// glyph table go to the model; notes per character come back.
 #[tauri::command]
 pub async fn ai_review(
     app: AppHandle,
     state: State<'_, AppState>,
     sheet: String,
 ) -> CmdResult<fidel_ai::Review> {
-    let claude = claude(&app)?;
+    let ai = assistant(&app)?;
     let project = state.project().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        fidel_ai::tasks::review(&claude, &project, &sheet).map_err(err)
+        fidel_ai::tasks::review(ai.as_ref(), &project, &sheet).map_err(err)
     })
     .await
     .map_err(err)?
@@ -96,10 +172,10 @@ pub async fn ai_spacing(
     proof: String,
     sample: String,
 ) -> CmdResult<fidel_ai::Proposals> {
-    let claude = claude(&app)?;
+    let ai = assistant(&app)?;
     let project = state.project().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        fidel_ai::tasks::propose_spacing(&claude, &project, &proof, &sample).map_err(err)
+        fidel_ai::tasks::propose_spacing(ai.as_ref(), &project, &proof, &sample).map_err(err)
     })
     .await
     .map_err(err)?

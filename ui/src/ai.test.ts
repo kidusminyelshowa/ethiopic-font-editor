@@ -3,8 +3,9 @@ import { cost, parseTarget, sheetGrid, spacingSample } from "./ai";
 
 describe("AI assistance helpers", () => {
   it("prices a request", () => {
-    expect(cost({ inputTokens: 100_000, outputTokens: 5_000 })).toBe("$0.50");
-    expect(cost({ inputTokens: 100, outputTokens: 10 })).toBe("under 1¢");
+    expect(cost({ inputTokens: 100_000, outputTokens: 5_000, costUsd: 0.5 })).toBe("$0.50");
+    expect(cost({ inputTokens: 100, outputTokens: 10, costUsd: 0.0006 })).toBe("under 1¢");
+    expect(cost({ inputTokens: 100, outputTokens: 10, costUsd: 0 })).toBe("free");
   });
   it("reads targets", () => {
     expect(parseTarget("base:ha")).toEqual({ kind: "base", id: "ha" });

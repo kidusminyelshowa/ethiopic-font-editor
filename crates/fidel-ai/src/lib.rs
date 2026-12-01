@@ -4,8 +4,10 @@
 
 pub mod client;
 pub mod measure;
+pub mod openrouter;
 pub mod tasks;
 
-pub use client::{AiError, Claude, Usage};
+pub use client::{AiError, Ask, Claude, Usage};
 pub use measure::{glyph_table, GlyphRow};
+pub use openrouter::OpenRouter;
 pub use tasks::{KernProposal, Proposals, Review, ReviewItem, SpacingProposal};

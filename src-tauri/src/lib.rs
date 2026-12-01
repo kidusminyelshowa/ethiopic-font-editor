@@ -1341,6 +1341,7 @@ pub fn run() {
             qa_report,
             ai::ai_status,
             ai::set_ai_key,
+            ai::set_ai_settings,
             ai::ai_review,
             ai::ai_spacing,
             ai::ai_glyphs,

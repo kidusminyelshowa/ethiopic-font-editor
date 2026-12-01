@@ -621,7 +621,8 @@ export const api = {
   setSymbolCodepoint: (id: string, codepoint: string) => invoke<void>("set_symbol_codepoint", { id, codepoint }),
   qaReport: () => invoke<QaReport>("qa_report"),
   aiStatus: () => invoke<AiStatus>("ai_status"),
-  setAiKey: (key: string) => invoke<void>("set_ai_key", { key }),
+  setAiKey: (provider: AiProvider, key: string) => invoke<void>("set_ai_key", { provider, key }),
+  setAiSettings: (provider: AiProvider, model: string) => invoke<void>("set_ai_settings", { provider, model }),
   aiGlyphs: () => invoke<AiGlyph[]>("ai_glyphs"),
   aiReview: (sheet: string) => invoke<AiReview>("ai_review", { sheet }),
   aiSpacing: (proof: string, sample: string) => invoke<AiProposals>("ai_spacing", { proof, sample }),
@@ -698,10 +699,14 @@ export interface QaReport {
   warnings: number;
 }
 
+export type AiProvider = "anthropic" | "openrouter";
+
 export interface AiStatus {
+  provider: AiProvider;
+  model: string;
   hasKey: boolean;
   fromEnv: boolean;
-  model: string;
+  defaultOpenrouterModel: string;
 }
 
 export interface AiGlyph {
@@ -717,6 +722,8 @@ export interface AiGlyph {
 export interface AiUsage {
   inputTokens: number;
   outputTokens: number;
+  /** US dollars; 0 for a free model. */
+  costUsd: number;
 }
 
 export interface AiReviewItem {

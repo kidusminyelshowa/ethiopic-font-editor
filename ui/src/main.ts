@@ -1932,6 +1932,7 @@ function openChar(ch: string) {
 const aiHost: AiHost = {
   status: api.aiStatus,
   setKey: api.setAiKey,
+  setSettings: api.setAiSettings,
   glyphs: api.aiGlyphs,
   family: () => proofFace?.family ?? null,
   review: api.aiReview,

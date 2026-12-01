@@ -45,7 +45,7 @@ fn responses_become_answers_or_plain_errors() {
     let ok = json!({"stop_reason": "end_turn", "content": [{"type": "thinking", "thinking": ""}, {"type": "text", "text": "{\"a\":1}"}], "usage": {"input_tokens": 1000, "output_tokens": 100}});
     let (v, usage) = parse_response(200, &ok).unwrap();
     assert_eq!(v["a"], 1);
-    assert!((usage.dollars() - 0.006).abs() < 1e-9);
+    assert!((usage.cost_usd - 0.006).abs() < 1e-9);
     assert!(matches!(parse_response(401, &json!({})), Err(AiError::BadKey)));
     assert!(matches!(parse_response(429, &json!({})), Err(AiError::RateLimited)));
     assert!(matches!(

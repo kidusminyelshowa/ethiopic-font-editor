@@ -12,7 +12,7 @@ const FALLBACK_BETA: &str = "server-side-fallback-2026-07-01";
 
 #[derive(Debug, thiserror::Error)]
 pub enum AiError {
-    #[error("Add an Anthropic API key in Settings to use AI assistance.")]
+    #[error("Add an API key in AI settings to use AI assistance.")]
     NoKey,
     #[error("The API key was not accepted.")]
     BadKey,
@@ -31,18 +31,32 @@ pub enum AiError {
 }
 
 /// Tokens a request used, to show what it cost.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Usage {
     pub input_tokens: u64,
     pub output_tokens: u64,
+    /// What the request cost in US dollars; 0 for a free model.
+    #[serde(default)]
+    pub cost_usd: f64,
 }
 
 impl Usage {
     /// US dollars at Claude Opus 5.5 prices ($4 in, $20 out per million).
-    pub fn dollars(&self) -> f64 {
-        (self.input_tokens as f64 * 4.0 + self.output_tokens as f64 * 20.0) / 1_000_000.0
+    pub fn claude_dollars(input_tokens: u64, output_tokens: u64) -> f64 {
+        (input_tokens as f64 * 4.0 + output_tokens as f64 * 20.0) / 1_000_000.0
     }
+}
+
+/// A model that answers one question with JSON in a given shape.
+pub trait Ask: Send + Sync {
+    fn ask(
+        &self,
+        system: &str,
+        text: &str,
+        images: &[String],
+        schema: &Value,
+    ) -> Result<(Value, Usage), AiError>;
 }
 
 pub struct Claude {
@@ -82,9 +96,11 @@ impl Claude {
             "messages": [{"role": "user", "content": content}],
         })
     }
+}
 
+impl Ask for Claude {
     /// Send a request and return the answer's JSON and the tokens used.
-    pub fn ask(
+    fn ask(
         &self,
         system: &str,
         text: &str,
@@ -131,9 +147,9 @@ pub fn parse_response(status: u16, v: &Value) -> Result<(Value, Usage), AiError>
         .filter_map(|b| b["text"].as_str())
         .collect();
     let answer = serde_json::from_str(&text).map_err(|e| AiError::BadAnswer(e.to_string()))?;
-    let usage = Usage {
-        input_tokens: v["usage"]["input_tokens"].as_u64().unwrap_or(0),
-        output_tokens: v["usage"]["output_tokens"].as_u64().unwrap_or(0),
-    };
+    let (input_tokens, output_tokens) =
+        (v["usage"]["input_tokens"].as_u64().unwrap_or(0), v["usage"]["output_tokens"].as_u64().unwrap_or(0));
+    let usage =
+        Usage { input_tokens, output_tokens, cost_usd: Usage::claude_dollars(input_tokens, output_tokens) };
     Ok((answer, usage))
 }
