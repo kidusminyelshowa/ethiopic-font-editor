@@ -37,6 +37,7 @@ pub mod features;
 pub mod fidel;
 pub mod geometry;
 pub mod guides;
+pub mod history;
 pub mod kerning;
 pub mod kid;
 pub mod marks;

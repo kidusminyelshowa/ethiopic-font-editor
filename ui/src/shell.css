@@ -3698,3 +3698,177 @@ body.kerning .side-list {
   stroke-width: 4;
   stroke-dasharray: 12 8;
 }
+
+/* ---------- Version history and comments ---------- */
+.ver-panel {
+  width: min(760px, calc(100vw - 32px));
+}
+.ver-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px 10px;
+}
+.ver-bar input,
+.ver-bar select,
+.ver-add textarea {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--ink);
+  background: var(--cell);
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+.ver-bar select {
+  flex: 0 1 220px;
+}
+.ver-list,
+.ver-comments,
+.ver-diff {
+  padding: 0 16px 12px;
+}
+.ver-list,
+.ver-comments {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 52vh;
+  overflow: auto;
+}
+.ver-row,
+.ver-comment {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--cell);
+}
+.ver-row.is-head {
+  box-shadow: inset 0 0 0 1.5px var(--select-strong);
+}
+.ver-comment {
+  flex-direction: column;
+  align-items: stretch;
+}
+.ver-comment p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.ver-comment.resolved {
+  opacity: 0.55;
+}
+.ver-text {
+  min-width: 0;
+}
+.ver-actions {
+  display: flex;
+  gap: 6px;
+}
+.ver-comment .ver-actions {
+  justify-content: flex-end;
+}
+.ver-chip {
+  margin-left: 6px;
+  font-size: 11px;
+}
+.ver-chip.branch {
+  background: var(--green-soft);
+}
+.ver-diff {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 12px;
+}
+.ver-changes {
+  max-height: 52vh;
+  overflow: auto;
+}
+.ver-change {
+  gap: 8px;
+}
+.ver-how {
+  font-size: 11px;
+  min-width: 56px;
+  color: var(--ink-soft);
+}
+.ver-change.added .ver-how {
+  color: var(--green);
+}
+.ver-compare {
+  background: var(--cell);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ver-overlay {
+  width: 100%;
+  max-height: 340px;
+}
+.ver-overlay .now {
+  fill: var(--ink);
+  opacity: 0.85;
+}
+.ver-overlay .then {
+  fill: none;
+  stroke: #e5484d;
+  stroke-width: 6;
+}
+.ver-legend {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+}
+.ver-legend .then::before,
+.ver-legend .now::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+.ver-legend .then::before {
+  border: 2px solid #e5484d;
+}
+.ver-legend .now::before {
+  background: var(--ink);
+}
+.ver-legend .pill {
+  margin-left: auto;
+}
+.ver-add {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ver-add textarea {
+  margin: 0 16px;
+  resize: vertical;
+}
+.ver-panel .link-btn {
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+@media (max-width: 640px) {
+  .ver-diff {
+    grid-template-columns: 1fr;
+  }
+}

@@ -17,6 +17,9 @@
 //! spacing.json                  automatic spacing settings and corpus counts
 //! designspace.json              axes, instances, and the masters other than
 //!                               the active one, each with its drawings
+//! comments.json                 comments on drawings and fidel
+//! history.json                  named versions and branches
+//! history/<id>.kid              each version, a whole .kid package
 //! ```
 //!
 //! `project.json` also lists the character sets the project covers. Files
@@ -137,6 +140,12 @@ pub fn write<W: Write + Seek>(project: &Project, writer: W) -> Result<(), KidErr
     if !project.design.is_empty() {
         entries.insert("designspace.json".into(), to_json("designspace.json", &project.design)?);
     }
+    if !project.comments.is_empty() {
+        entries.insert("comments.json".into(), to_json("comments.json", &project.comments)?);
+    }
+    if !project.history.is_empty() {
+        entries.insert("history.json".into(), to_json("history.json", &project.history)?);
+    }
 
     let mut zip = ZipWriter::new(writer);
     let options = SimpleFileOptions::default()
@@ -146,6 +155,12 @@ pub fn write<W: Write + Seek>(project: &Project, writer: W) -> Result<(), KidErr
     for (name, bytes) in entries {
         zip.start_file(name, options)?;
         zip.write_all(&bytes)?;
+    }
+    // Snapshots are .kid packages already: stored, not compressed again.
+    let stored = options.compression_method(CompressionMethod::Stored);
+    for v in &project.history.versions {
+        zip.start_file(format!("history/{}.kid", v.id), stored)?;
+        zip.write_all(&v.snapshot)?;
     }
     zip.finish()?;
     Ok(())
@@ -195,6 +210,18 @@ pub fn read<R: Read + Seek>(reader: R) -> Result<Project, KidError> {
     }
     if names.iter().any(|n| n == "designspace.json") {
         project.design = read_entry(&mut zip, "designspace.json")?;
+    }
+    if names.iter().any(|n| n == "comments.json") {
+        project.comments = read_entry(&mut zip, "comments.json")?;
+    }
+    if names.iter().any(|n| n == "history.json") {
+        project.history = read_entry(&mut zip, "history.json")?;
+        for v in &mut project.history.versions {
+            let mut f = zip.by_name(&format!("history/{}.kid", v.id))?;
+            let mut bytes = Vec::new();
+            f.read_to_end(&mut bytes)?;
+            v.snapshot = std::sync::Arc::new(bytes);
+        }
     }
     for name in names {
         let Some((dir, id)) = name.strip_suffix(".json").and_then(|n| n.split_once('/')) else {

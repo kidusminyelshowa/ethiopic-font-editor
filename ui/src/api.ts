@@ -627,6 +627,17 @@ export const api = {
   aiGlyphs: () => invoke<AiGlyph[]>("ai_glyphs"),
   aiReview: (sheet: string) => invoke<AiReview>("ai_review", { sheet }),
   aiSpacing: (proof: string, sample: string) => invoke<AiProposals>("ai_spacing", { proof, sample }),
+  history: () => invoke<HistoryView>("history"),
+  saveVersion: (name: string, note: string, created: string) => invoke<HistoryView>("save_version", { name, note, created }),
+  restoreVersion: (id: number, created: string) => invoke<HistoryView>("restore_version", { id, created }),
+  startBranch: (name: string, from: number | null, created: string) => invoke<HistoryView>("start_branch", { name, from, created }),
+  switchBranch: (name: string, created: string) => invoke<HistoryView>("switch_branch", { name, created }),
+  versionDiff: (id: number) => invoke<Change[]>("version_diff", { id }),
+  versionOutlines: (id: number, what: string) => invoke<VersionOutlines>("version_outlines", { id, what }),
+  comments: () => invoke<Comments>("comments"),
+  addComment: (on: string, author: string, text: string, created: string) => invoke<Comments>("add_comment", { on, author, text, created }),
+  resolveComment: (id: number, resolved: boolean) => invoke<Comments>("resolve_comment", { id, resolved }),
+  deleteComment: (id: number) => invoke<Comments>("delete_comment", { id }),
   aiDraft: (target: string, ch: string, reference: string) => invoke<AiDraft>("ai_draft", { target, ch, reference }),
   setExportProfiles: (profiles: ExportProfile[]) => invoke<void>("set_export_profiles", { profiles }),
   runExportProfile: (index: number, dir: string | null) => invoke<{ files: string[]; problems: string[] }>("run_export_profile", { index, dir }),
@@ -741,6 +752,46 @@ export interface AiReview {
   items: AiReviewItem[];
   usage: AiUsage;
 }
+
+export interface Version {
+  id: number;
+  name: string;
+  note?: string;
+  created: string;
+  branch: string;
+  parent?: number;
+}
+
+export interface HistoryView {
+  branch: string;
+  head: number | null;
+  branches: string[];
+  /** Newest first. */
+  versions: Version[];
+  unsaved: boolean;
+}
+
+export interface Change {
+  /** `base:ha`, `fidel:ha/kaib`, or a setting such as `kerning`. */
+  what: string;
+  how: "added" | "removed" | "changed";
+}
+
+export interface VersionOutlines {
+  old: { path: string; advance: number } | null;
+  new: { path: string; advance: number } | null;
+}
+
+export interface Comment {
+  id: number;
+  author: string;
+  text: string;
+  created: string;
+  resolved?: boolean;
+}
+
+/** Comments by what they are on: `base:ha`, `fidel:ha/kaib`. */
+export type Comments = Record<string, Comment[]>;
 
 export interface AiDraft {
   target: string;

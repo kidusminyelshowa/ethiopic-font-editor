@@ -4,6 +4,7 @@
 mod ai;
 mod editor;
 mod grid;
+mod history;
 mod install;
 
 use std::path::PathBuf;
@@ -1357,6 +1358,17 @@ pub fn run() {
             ai::set_ai_settings,
             ai::ai_review,
             ai::ai_draft,
+            history::history,
+            history::save_version,
+            history::restore_version,
+            history::start_branch,
+            history::switch_branch,
+            history::version_diff,
+            history::version_outlines,
+            history::comments,
+            history::add_comment,
+            history::resolve_comment,
+            history::delete_comment,
             ai::ai_spacing,
             ai::ai_glyphs,
             set_export_profiles,

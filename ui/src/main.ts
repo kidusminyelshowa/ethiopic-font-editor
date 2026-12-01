@@ -66,6 +66,7 @@ import { alternatesSection } from "./alternates";
 import { fontInfoSections } from "./fontInfo";
 import { showQaReport } from "./qa";
 import { showExportProfiles } from "./exportProfiles";
+import { showComments, showHistory, type HistoryHost } from "./history";
 import { parseTarget, runDraft, runReview, runSpacing, showAiSettings, type AiHost } from "./ai";
 import { anchorsSection, builtSection } from "./anchorSide";
 
@@ -1951,6 +1952,51 @@ function draftChoice(): { target: string; ch: string } | null {
   return null;
 }
 
+/** Open what a key names: `base:ha`, `symbol:…`, `alteration:…`, `fidel:ha/kaib`. */
+function openKey(key: string) {
+  const [kind, id = ""] = key.split(/:(.*)/s);
+  if (kind === "fidel") {
+    const [family, order] = id.split("/");
+    showView("grid");
+    void select(family, order);
+  } else if (kind === "symbol" && state.view !== "editor") {
+    showView("grid");
+    selectSymbol(id);
+  } else if (["base", "symbol", "alteration", "component"].includes(kind)) {
+    showView("editor");
+    void openDrawing({ kind, id } as DrawingTarget);
+  }
+}
+
+/** What a comment made now would be on: the open drawing, or the selected glyph. */
+function commentKey(): string | null {
+  if (state.view === "editor" && ui.drawingSelect.value) return ui.drawingSelect.value;
+  if (state.selectedSymbol) return `symbol:${state.selectedSymbol}`;
+  if (state.selected) return `fidel:${state.selected.family}/${state.selected.order}`;
+  return null;
+}
+
+const historyHost: HistoryHost = {
+  history: api.history,
+  saveVersion: api.saveVersion,
+  restoreVersion: api.restoreVersion,
+  startBranch: api.startBranch,
+  switchBranch: api.switchBranch,
+  diff: api.versionDiff,
+  outlines: api.versionOutlines,
+  comments: api.comments,
+  addComment: api.addComment,
+  resolveComment: api.resolveComment,
+  deleteComment: api.deleteComment,
+  reload: async () => {
+    await reloadAll();
+    void refreshProof();
+    void refreshProjectInfo();
+  },
+  open: openKey,
+  toast,
+};
+
 const aiHost: AiHost = {
   status: api.aiStatus,
   setKey: api.setAiKey,
@@ -2199,10 +2245,9 @@ async function testInstall() {
   }
 }
 
-initMasters({
-  toast,
-  afterSwitch: async () => {
-    await refreshGrid();
+/** Reload everything shown after the drawings were replaced (a master switch, a restored version). */
+async function reloadAll() {
+  await refreshGrid();
     kernView.data = await api.getKerning();
     if (state.view === "kerning") kernView.refresh();
     const t = editor.drawing?.target;
@@ -2212,7 +2257,11 @@ initMasters({
       await editor.open(t, ctx);
       if (state.view === "editor") renderEditorSide(editor);
     }
-  },
+}
+
+initMasters({
+  toast,
+  afterSwitch: reloadAll,
   changed: () => {
     void refreshProof();
     void refreshProjectInfo();
@@ -2400,6 +2449,7 @@ ui.grid.addEventListener("contextmenu", (e) => {
       { heading: "Colour" },
       ...MARK_COLORS.map((c) => ({ label: c[0].toUpperCase() + c.slice(1), checked: mark.color === c, run: () => setColor(c) })),
       { label: "No colour", checked: !mark.color, run: () => setColor(null) },
+      { label: "Comments…", run: () => void showComments(historyHost, key) },
     ],
     { x: e.clientX, y: e.clientY },
   );
@@ -2425,6 +2475,9 @@ document.querySelectorAll<HTMLElement>("[data-menu]").forEach((b) =>
     if (m === "ai-review") void runReview(aiHost);
     else if (m === "ai-spacing") void runSpacing(aiHost);
     else if (m === "ai-draft") void runDraft(aiHost);
+    else if (m === "history") void showHistory(historyHost);
+    else if (m === "comments") void showComments(historyHost, commentKey() ?? undefined);
+    else if (m === "all-comments") void showComments(historyHost);
     else if (m === "ai-settings") void showAiSettings(aiHost);
     else if (m === "export") void exportFont();
     else if (m === "export-variable") void exportVariable();

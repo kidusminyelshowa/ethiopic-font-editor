@@ -327,6 +327,13 @@ pub struct Project {
     /// Automatic spacing and kerning settings, and the corpus counts.
     #[serde(default, skip_serializing_if = "crate::spacing::Spacing::is_default")]
     pub spacing: crate::spacing::Spacing,
+    /// Comments on drawings and fidel, by what they are on.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub comments: crate::history::Comments,
+    /// Named versions and branches. Kept in the .kid file beside the
+    /// project, not in snapshots.
+    #[serde(skip)]
+    pub history: crate::history::History,
 }
 
 pub type SymbolId = String;
