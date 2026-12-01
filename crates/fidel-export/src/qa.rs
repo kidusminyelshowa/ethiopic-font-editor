@@ -200,7 +200,7 @@ pub fn report(project: &Project, family_name: &str) -> QaReport {
             None,
         );
     }
-    if family_name.chars().any(|c| !c.is_ascii()) {
+    if !family_name.is_ascii() {
         push(
             Severity::Warning,
             "naming",
