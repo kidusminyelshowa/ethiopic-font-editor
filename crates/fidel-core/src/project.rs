@@ -157,6 +157,53 @@ pub struct FontInfo {
     pub embedding: Embedding,
     /// Line spacing the designer set by hand; unset values are computed.
     pub vertical: VerticalOverrides,
+    /// Characters left out of every export.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub excluded: BTreeSet<char>,
+    /// Saved export settings, run in one step.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub export_profiles: Vec<ExportProfile>,
+}
+
+/// A file type an export profile writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ExportFormat {
+    Ttf,
+    Woff,
+    Variable,
+    VariableWoff,
+    Ufo,
+}
+
+/// Saved export settings: which files, which instances, where, and what to
+/// change on the way out.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ExportProfile {
+    pub name: String,
+    pub formats: BTreeSet<ExportFormat>,
+    /// Write each instance set to export, not only the default master.
+    pub instances: bool,
+    /// Where the files go; empty asks each time.
+    pub folder: String,
+    /// Merge overlapping contours in static fonts.
+    pub remove_overlap: bool,
+    /// Keep only what these languages need; empty keeps everything.
+    pub languages: BTreeSet<crate::charset::Language>,
+}
+
+impl Default for ExportProfile {
+    fn default() -> Self {
+        ExportProfile {
+            name: "Release".into(),
+            formats: BTreeSet::from([ExportFormat::Ttf]),
+            instances: true,
+            folder: String::new(),
+            remove_overlap: true,
+            languages: BTreeSet::new(),
+        }
+    }
 }
 
 /// How applications may embed the font in documents (OS/2 fsType).
@@ -226,6 +273,8 @@ impl Default for FontInfo {
             width_class: None,
             embedding: Embedding::Installable,
             vertical: VerticalOverrides::default(),
+            excluded: BTreeSet::new(),
+            export_profiles: Vec::new(),
         }
     }
 }

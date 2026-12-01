@@ -178,6 +178,51 @@ fn qa_report(state: State<'_, AppState>) -> fidel_export::qa::QaReport {
     fidel_export::qa::report(&state.project(), &options.family_name)
 }
 
+/// Replace the saved export profiles.
+#[tauri::command]
+fn set_export_profiles(state: State<'_, AppState>, profiles: Vec<fidel_core::ExportProfile>) {
+    state.project().info.export_profiles = profiles;
+    state.mark_dirty();
+}
+
+/// Run one saved profile into `dir`, or into the profile's own folder.
+#[tauri::command]
+fn run_export_profile(
+    state: State<'_, AppState>,
+    index: usize,
+    dir: Option<String>,
+) -> CmdResult<fidel_export::profile::ProfileRun> {
+    let options = export_options(&state);
+    let project = state.project().clone();
+    let profile = project.info.export_profiles.get(index).cloned().ok_or("No such export profile.")?;
+    let dir = dir
+        .map(PathBuf::from)
+        .or_else(|| fidel_export::profile::folder(&profile))
+        .ok_or("Choose a folder.")?;
+    std::fs::create_dir_all(&dir).map_err(err)?;
+    Ok(fidel_export::profile::run(&project, &profile, &options, &dir))
+}
+
+/// Characters left out of every export.
+#[tauri::command]
+fn excluded_chars(state: State<'_, AppState>) -> Vec<char> {
+    state.project().info.excluded.iter().copied().collect()
+}
+
+/// Leave a character out of every export, or bring it back.
+#[tauri::command]
+fn set_excluded(state: State<'_, AppState>, ch: char, excluded: bool) {
+    {
+        let mut p = state.project();
+        if excluded {
+            p.info.excluded.insert(ch);
+        } else {
+            p.info.excluded.remove(&ch);
+        }
+    }
+    state.mark_dirty();
+}
+
 /// Save as UFO, or a designspace with a UFO per master. Returns the files.
 #[tauri::command]
 fn export_ufo(state: State<'_, AppState>, path: String, family: String) -> CmdResult<Vec<String>> {
@@ -1293,6 +1338,10 @@ pub fn run() {
             import_font,
             export_ufo,
             qa_report,
+            set_export_profiles,
+            run_export_profile,
+            set_excluded,
+            excluded_chars,
             alternates_of,
             add_alternate,
             remove_alternate,

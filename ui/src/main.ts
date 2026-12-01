@@ -65,6 +65,7 @@ import { partSection, stateRef } from "./partAxes";
 import { alternatesSection } from "./alternates";
 import { fontInfoSections } from "./fontInfo";
 import { showQaReport } from "./qa";
+import { showExportProfiles } from "./exportProfiles";
 import { anchorsSection, builtSection } from "./anchorSide";
 
 setupChrome();
@@ -424,7 +425,7 @@ function selectSymbol(id: string) {
         el("div", {}, el("dt", {}, "Width"), el("dd", {}, s.outline ? String(Math.round(s.outline.advanceWidth)) : "—")),
       ),
       ...markSection(`symbol:${s.id}`, null),
-      edit,
+      el("div", { class: "inspector-actions" }, edit, excludeToggle(s.codepoint)),
     ),
   );
 }
@@ -619,8 +620,30 @@ function builtOnPicker(d: FidelDetail) {
   return el("label", { class: "built-on" }, el("span", { class: "section-label" }, "Start from"), pick);
 }
 
+/** A toggle that leaves a character out of every export. */
+function excludeToggle(ch: string | null) {
+  const b = el("button", { class: "pill ghost", title: "Leave this glyph out of every export" }, "In export");
+  if (!ch) return b;
+  const show = (out: boolean) => {
+    b.textContent = out ? "Left out of export" : "In export";
+    b.classList.toggle("pill-dark", out);
+  };
+  let out = false;
+  void api.excludedChars().then((list) => show((out = list.includes(ch))));
+  b.addEventListener("click", async () => {
+    try {
+      await api.setExcluded(ch, !out);
+      show((out = !out));
+      void refreshProjectInfo();
+    } catch (err) {
+      toast(String(err), "error");
+    }
+  });
+  return b;
+}
+
 function stateActions(d: FidelDetail) {
-  const out: HTMLElement[] = [];
+  const out: HTMLElement[] = [excludeToggle(d.codepoint)];
   if (d.state === "adjusted" || d.state === "detached") {
     const relink = el("button", { class: "pill", title: "Drop local edits and follow the order rule again" }, "Relink");
     relink.addEventListener("click", () => void changeFidel(() => api.relinkFidel(d.family, d.order), d));
@@ -1894,6 +1917,25 @@ async function afterProjectChanged(info: ProjectInfo) {
 }
 
 /** Save as UFO for other editors; with masters, a designspace beside one UFO each. */
+/** Saved export settings, run one at a time or all at once. */
+async function exportProfilesDialog() {
+  try {
+    const props = await api.fontProperties();
+    showExportProfiles({
+      profiles: props.info.export_profiles ?? [],
+      save: (profiles) => api.setExportProfiles(profiles).then(() => void refreshProjectInfo()),
+      run: (i, dir) => api.runExportProfile(i, dir),
+      chooseFolder: async () => {
+        const d = await openDialog({ directory: true, title: "Folder for the fonts" });
+        return d && !Array.isArray(d) ? d : null;
+      },
+      toast,
+    });
+  } catch (err) {
+    toast(String(err), "error");
+  }
+}
+
 /** Check the whole font and list what to fix. */
 async function checkFont() {
   try {
@@ -2006,6 +2048,7 @@ document.querySelectorAll<HTMLButtonElement>("[data-file]").forEach((b) =>
     else if (action === "import" || action === "import-ufo") void importFont(action === "import-ufo");
     else if (action === "export-ufo") void exportUfo();
     else if (action === "check") void checkFont();
+    else if (action === "profiles") void exportProfilesDialog();
     else void saveProject(action === "saveas" || e.shiftKey);
   }),
 );

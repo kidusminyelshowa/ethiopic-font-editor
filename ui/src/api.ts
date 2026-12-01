@@ -113,6 +113,19 @@ export interface FontInfo {
   width_class?: number | null;
   embedding?: "installable" | "editable" | "previewPrint" | "restricted";
   vertical?: VerticalOverrides;
+  excluded?: string[];
+  export_profiles?: ExportProfile[];
+}
+
+export type ExportFormat = "ttf" | "woff" | "variable" | "variable-woff" | "ufo";
+
+export interface ExportProfile {
+  name: string;
+  formats: ExportFormat[];
+  instances: boolean;
+  folder: string;
+  remove_overlap: boolean;
+  languages: ("amharic" | "tigrinya" | "gurage")[];
 }
 
 export interface VerticalOverrides {
@@ -607,6 +620,10 @@ export const api = {
   removeAlternate: (id: string) => invoke<void>("remove_alternate", { id }),
   setSymbolCodepoint: (id: string, codepoint: string) => invoke<void>("set_symbol_codepoint", { id, codepoint }),
   qaReport: () => invoke<QaReport>("qa_report"),
+  setExportProfiles: (profiles: ExportProfile[]) => invoke<void>("set_export_profiles", { profiles }),
+  runExportProfile: (index: number, dir: string | null) => invoke<{ files: string[]; problems: string[] }>("run_export_profile", { index, dir }),
+  excludedChars: () => invoke<string[]>("excluded_chars"),
+  setExcluded: (ch: string, excluded: boolean) => invoke<void>("set_excluded", { ch, excluded }),
   exportUfo: (path: string, family: string) => invoke<string[]>("export_ufo", { path, family }),
   importFont: (path: string, mode: "drawings" | "backgrounds") =>
     invoke<{ drawn: number; backgrounds: number; kept: number; unused: number; kerning: number; masters: number }>("import_font", { path, mode }),

@@ -66,6 +66,6 @@ pub use parts::Part;
 pub use project::{
     Change, DrawingTarget, Effect, Impact, Metrics, ModelError, Project, Symbol, SymbolId, Zone,
 };
-pub use project::{Embedding, FontInfo, VerticalOverrides};
+pub use project::{Embedding, ExportFormat, ExportProfile, FontInfo, VerticalOverrides};
 pub use resolve::{DeformHandle, Diagnostic, ResolvedContour, ResolvedFidel};
 pub use scope::Scope;

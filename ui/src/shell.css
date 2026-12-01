@@ -3609,3 +3609,51 @@ body.kerning .side-list {
 .qa-item.warning .qa-dot {
   background: #e0a020;
 }
+.profiles-panel {
+  width: min(620px, calc(100vw - 32px));
+}
+.profile {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line, rgba(0, 0, 0, 0.08));
+}
+.profile:last-child {
+  border-bottom: 0;
+}
+.profile-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.profile-name {
+  width: 160px;
+  font: inherit;
+  font-weight: 600;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+}
+.profile-desc {
+  font-size: 11px;
+}
+.profile-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 0;
+}
+.profile-label {
+  width: 64px;
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+.profile-row .grow,
+.profiles-panel .shortcuts-foot .grow {
+  flex: 1;
+}
+.inspector-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

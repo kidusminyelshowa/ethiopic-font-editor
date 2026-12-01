@@ -316,3 +316,26 @@ fn qa_report_lists_problems_with_glyphs_to_open() {
     let named = fidel_export::qa::report(&p, "");
     assert!(named.errors > r.errors, "a missing family name is an error");
 }
+
+#[test]
+fn export_profile_writes_every_format_with_filters() {
+    let mut p = project();
+    p.info.excluded.insert('ሌ');
+    let dir = std::env::temp_dir().join("hohe-profile-test");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let profile = ExportProfile {
+        formats: [ExportFormat::Ttf, ExportFormat::Woff, ExportFormat::Ufo].into(),
+        languages: [fidel_core::charset::Language::Amharic].into(),
+        ..Default::default()
+    };
+    let run = fidel_export::profile::run(&p, &profile, &ExportOptions::new("Test Geez"), &dir);
+    assert!(run.problems.is_empty(), "{:?}", run.problems);
+    assert_eq!(run.files.len(), 3, "{:?}", run.files);
+    let ttf = std::fs::read(dir.join("TestGeez-Regular.ttf")).unwrap();
+    let woff = std::fs::read(dir.join("TestGeez-Regular.woff")).unwrap();
+    assert!(woff.starts_with(b"wOFF") && woff.len() < ttf.len());
+    let back = fidel_export::import::read_binary(&woff).unwrap();
+    assert!(back.glyphs.contains_key(&'ሀ'));
+    assert!(!back.glyphs.contains_key(&'ሌ'), "excluded glyphs stay out");
+}

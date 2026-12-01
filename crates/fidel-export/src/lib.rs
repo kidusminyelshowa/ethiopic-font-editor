@@ -27,9 +27,11 @@ use write_fonts::{FontBuilder, OffsetMarker};
 pub mod features;
 pub mod import;
 pub mod info;
+pub mod profile;
 pub mod qa;
 pub mod ufo;
 mod variable;
+pub mod woff;
 pub use variable::{export_instance, export_variable, VariableFont};
 
 /// Largest distance, in font units, between a cubic and its quadratic stand-in.
@@ -60,6 +62,8 @@ pub struct ExportOptions {
     pub width_class: Option<u16>,
     /// Line spacing; `None` computes it from the project's masters.
     pub vertical: Option<info::VerticalMetrics>,
+    /// Merge overlapping contours (static fonts only).
+    pub remove_overlap: bool,
 }
 
 impl ExportOptions {
@@ -74,6 +78,7 @@ impl ExportOptions {
             weight_class: None,
             width_class: None,
             vertical: None,
+            remove_overlap: false,
         }
     }
 }
@@ -124,10 +129,18 @@ pub fn export(project: &Project, options: &ExportOptions) -> Result<ExportedFont
 
     for (ch, outline, advance) in collect_items(project) {
         // Open paths are working lines, not part of the glyph.
-        let contours: Vec<&Contour> = outline.iter().filter(|c| !c.open && c.points.len() >= 2).collect();
+        let mut contours: Vec<&Contour> = outline.iter().filter(|c| !c.open && c.points.len() >= 2).collect();
         if contours.is_empty() {
             skipped.push(ch);
             continue;
+        }
+        let merged;
+        if options.remove_overlap && contours.len() > 1 {
+            let owned: Vec<Contour> = contours.iter().map(|c| (*c).clone()).collect();
+            merged = fidel_core::pathops::remove_overlap(&owned);
+            if !merged.is_empty() {
+                contours = merged.iter().collect();
+            }
         }
         let name = glyph_name(ch);
         let glyph = simple_glyph(&contours)
@@ -199,7 +212,7 @@ fn collect_items(project: &Project) -> Vec<(char, Vec<Contour>, f64)> {
                 .values()
                 .map(|s| (s.codepoint, project.symbol_outline(&s.id), project.symbol_advance(&s.id))),
         )
-        .filter(|(ch, ..)| project.in_charset(*ch))
+        .filter(|(ch, ..)| project.in_charset(*ch) && !project.info.excluded.contains(ch))
         .collect();
     items.sort_by_key(|(ch, ..)| *ch);
     items.dedup_by_key(|(ch, ..)| *ch);
