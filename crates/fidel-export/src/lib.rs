@@ -27,6 +27,7 @@ use write_fonts::{FontBuilder, OffsetMarker};
 pub mod features;
 pub mod import;
 pub mod info;
+pub mod qa;
 pub mod ufo;
 mod variable;
 pub use variable::{export_instance, export_variable, VariableFont};

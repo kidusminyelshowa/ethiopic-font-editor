@@ -302,3 +302,17 @@ fn vertical_metrics_cover_every_master() {
     let vm = fidel_export::info::vertical_metrics(&p);
     assert!(!fidel_export::info::clipped(&p, &vm).is_empty(), "a short Windows ascent clips");
 }
+
+#[test]
+fn qa_report_lists_problems_with_glyphs_to_open() {
+    let mut p = project();
+    p.info.vertical.win_ascent = Some(100.0);
+    let r = fidel_export::qa::report(&p, "Test Geez");
+    let metrics: Vec<_> = r.items.iter().filter(|i| i.category == "metrics").collect();
+    assert!(!metrics.is_empty());
+    assert!(metrics.iter().all(|i| i.target.is_some()), "clipped glyphs open in the editor");
+    assert!(r.items.iter().any(|i| i.category == "coverage" && i.message.starts_with("Amharic")));
+    assert!(r.items.iter().any(|i| i.category == "naming" && i.message.contains("copyright")));
+    let named = fidel_export::qa::report(&p, "");
+    assert!(named.errors > r.errors, "a missing family name is an error");
+}

@@ -3574,3 +3574,38 @@ body.kerning .side-list {
 .auto-label {
   padding-left: 12px;
 }
+.qa-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.qa-item:hover:not(:disabled) {
+  background: var(--hover, rgba(0, 0, 0, 0.05));
+}
+.qa-item:disabled {
+  cursor: default;
+  color: var(--ink);
+}
+.qa-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink-soft);
+}
+.qa-item.error .qa-dot {
+  background: #d4483b;
+}
+.qa-item.warning .qa-dot {
+  background: #e0a020;
+}

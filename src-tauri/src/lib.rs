@@ -171,6 +171,13 @@ fn import_font(
     Ok(report)
 }
 
+/// The whole-font check before release.
+#[tauri::command]
+fn qa_report(state: State<'_, AppState>) -> fidel_export::qa::QaReport {
+    let options = export_options(&state);
+    fidel_export::qa::report(&state.project(), &options.family_name)
+}
+
 /// Save as UFO, or a designspace with a UFO per master. Returns the files.
 #[tauri::command]
 fn export_ufo(state: State<'_, AppState>, path: String, family: String) -> CmdResult<Vec<String>> {
@@ -1285,6 +1292,7 @@ pub fn run() {
             add_brace,
             import_font,
             export_ufo,
+            qa_report,
             alternates_of,
             add_alternate,
             remove_alternate,

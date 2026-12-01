@@ -64,6 +64,7 @@ import { design, designSections, initMasters, loadDesign, masterDrawingsSection,
 import { partSection, stateRef } from "./partAxes";
 import { alternatesSection } from "./alternates";
 import { fontInfoSections } from "./fontInfo";
+import { showQaReport } from "./qa";
 import { anchorsSection, builtSection } from "./anchorSide";
 
 setupChrome();
@@ -1893,6 +1894,24 @@ async function afterProjectChanged(info: ProjectInfo) {
 }
 
 /** Save as UFO for other editors; with masters, a designspace beside one UFO each. */
+/** Check the whole font and list what to fix. */
+async function checkFont() {
+  try {
+    const report = await api.qaReport();
+    showQaReport(
+      report,
+      (t) => {
+        showView("grid");
+        if (t.kind === "fidel") void select(t.family, t.order);
+        else selectSymbol(t.id);
+      },
+      () => void checkFont(),
+    );
+  } catch (err) {
+    toast(String(err), "error");
+  }
+}
+
 async function exportUfo() {
   const family = projectInfo.name || "Untitled";
   const masters = (design?.masters.length ?? 0) > 1;
@@ -1986,6 +2005,7 @@ document.querySelectorAll<HTMLButtonElement>("[data-file]").forEach((b) =>
     else if (action === "open") void openProject();
     else if (action === "import" || action === "import-ufo") void importFont(action === "import-ufo");
     else if (action === "export-ufo") void exportUfo();
+    else if (action === "check") void checkFont();
     else void saveProject(action === "saveas" || e.shiftKey);
   }),
 );

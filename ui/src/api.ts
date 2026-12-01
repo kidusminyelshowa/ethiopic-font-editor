@@ -606,6 +606,7 @@ export const api = {
   addAlternate: (of: string, suffix: string) => invoke<string>("add_alternate", { of, suffix }),
   removeAlternate: (id: string) => invoke<void>("remove_alternate", { id }),
   setSymbolCodepoint: (id: string, codepoint: string) => invoke<void>("set_symbol_codepoint", { id, codepoint }),
+  qaReport: () => invoke<QaReport>("qa_report"),
   exportUfo: (path: string, family: string) => invoke<string[]>("export_ufo", { path, family }),
   importFont: (path: string, mode: "drawings" | "backgrounds") =>
     invoke<{ drawn: number; backgrounds: number; kept: number; unused: number; kerning: number; masters: number }>("import_font", { path, mode }),
@@ -658,3 +659,19 @@ export type PathOp =
   | { op: "offset"; contours: Contour[]; distance: number; join: StrokeJoin; firstId: number }
   | { op: "expand-stroke"; contours: Contour[]; width: number; join: StrokeJoin; firstId: number }
   | { op: "knife"; contours: Contour[]; from: { x: number; y: number }; to: { x: number; y: number }; firstId: number };
+
+export type QaTarget = { kind: "fidel"; family: string; order: string } | { kind: "symbol"; id: string };
+
+export interface QaItem {
+  severity: "error" | "warning" | "info";
+  category: string;
+  message: string;
+  ch?: string;
+  target?: QaTarget;
+}
+
+export interface QaReport {
+  items: QaItem[];
+  errors: number;
+  warnings: number;
+}
