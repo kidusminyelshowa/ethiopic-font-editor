@@ -135,6 +135,66 @@ pub struct FontInfo {
     /// less a little (0.3 em), close to the reference Ethiopic fonts.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub space_width: Option<f64>,
+    /// Four-letter vendor code (OS/2 achVendID). Empty writes "NONE".
+    pub vendor_id: String,
+    pub copyright: String,
+    pub trademark: String,
+    pub manufacturer: String,
+    pub description: String,
+    pub license: String,
+    pub license_url: String,
+    pub vendor_url: String,
+    pub designer_url: String,
+    /// Family names in other languages, by language tag ("am", "ti", "om").
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub localized_family: BTreeMap<String, String>,
+    /// OS/2 weight class (100–900). `None` reads it from the style name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub weight_class: Option<u16>,
+    /// OS/2 width class (1–9). `None` is normal width (5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width_class: Option<u16>,
+    pub embedding: Embedding,
+    /// Line spacing the designer set by hand; unset values are computed.
+    pub vertical: VerticalOverrides,
+}
+
+/// How applications may embed the font in documents (OS/2 fsType).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Embedding {
+    #[default]
+    Installable,
+    Editable,
+    PreviewPrint,
+    Restricted,
+}
+
+impl Embedding {
+    pub fn fs_type(self) -> u16 {
+        match self {
+            Embedding::Installable => 0,
+            Embedding::Restricted => 2,
+            Embedding::PreviewPrint => 4,
+            Embedding::Editable => 8,
+        }
+    }
+}
+
+/// Hand-set vertical metrics, in font units.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VerticalOverrides {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ascender: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub descender: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line_gap: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub win_ascent: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub win_descent: Option<f64>,
 }
 
 impl FontInfo {
@@ -152,6 +212,20 @@ impl Default for FontInfo {
             version: 1.0,
             designer: String::new(),
             space_width: None,
+            vendor_id: String::new(),
+            copyright: String::new(),
+            trademark: String::new(),
+            manufacturer: String::new(),
+            description: String::new(),
+            license: String::new(),
+            license_url: String::new(),
+            vendor_url: String::new(),
+            designer_url: String::new(),
+            localized_family: BTreeMap::new(),
+            weight_class: None,
+            width_class: None,
+            embedding: Embedding::Installable,
+            vertical: VerticalOverrides::default(),
         }
     }
 }

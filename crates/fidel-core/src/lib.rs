@@ -63,9 +63,9 @@ pub use fidel::{Badge, Family, FamilyId, Fidel, FidelState, Nudge, NudgeTarget, 
 pub use geometry::{svg_path, Contour, ContourId, ContourProblem, Point, PointId, PointKind, Rect, Vec2};
 pub use order::{Order, OrderRule};
 pub use parts::Part;
-pub use project::FontInfo;
 pub use project::{
     Change, DrawingTarget, Effect, Impact, Metrics, ModelError, Project, Symbol, SymbolId, Zone,
 };
+pub use project::{Embedding, FontInfo, VerticalOverrides};
 pub use resolve::{DeformHandle, Diagnostic, ResolvedContour, ResolvedFidel};
 pub use scope::Scope;

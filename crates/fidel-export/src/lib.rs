@@ -26,6 +26,7 @@ use write_fonts::{FontBuilder, OffsetMarker};
 
 pub mod features;
 pub mod import;
+pub mod info;
 pub mod ufo;
 mod variable;
 pub use variable::{export_instance, export_variable, VariableFont};
@@ -52,6 +53,12 @@ pub struct ExportOptions {
     /// For proofs: when the hand-written feature code does not compile,
     /// leave it out instead of failing.
     pub skip_bad_features: bool,
+    /// OS/2 weight class; `None` uses the font info, then the style name.
+    pub weight_class: Option<u16>,
+    /// OS/2 width class; `None` uses the font info.
+    pub width_class: Option<u16>,
+    /// Line spacing; `None` computes it from the project's masters.
+    pub vertical: Option<info::VerticalMetrics>,
 }
 
 impl ExportOptions {
@@ -63,6 +70,9 @@ impl ExportOptions {
             timestamp: 0,
             designer: String::new(),
             skip_bad_features: false,
+            weight_class: None,
+            width_class: None,
+            vertical: None,
         }
     }
 }
@@ -195,6 +205,18 @@ fn collect_items(project: &Project) -> Vec<(char, Vec<Contour>, f64)> {
     items
 }
 
+/// A four-byte vendor tag: letters and digits, padded with spaces, "NONE"
+/// when empty.
+fn vendor_tag(id: &str) -> [u8; 4] {
+    let clean: Vec<u8> = id.bytes().filter(|b| b.is_ascii_alphanumeric()).take(4).collect();
+    if clean.is_empty() {
+        return *b"NONE";
+    }
+    let mut out = [b' '; 4];
+    out[..clean.len()].copy_from_slice(&clean);
+    out
+}
+
 fn build(
     project: &Project,
     options: &ExportOptions,
@@ -245,11 +267,9 @@ fn build(
     let (glyf, loca, loca_format) = builder.build();
     let font_box = font_box.unwrap_or_default();
 
-    // Vertical metrics: room for the tallest and deepest outline, and at
-    // least the usual 80/20 split of the em.
-    let ascender = font_box.y_max.max((upm_f * 0.8).round() as i16);
-    let descender = font_box.y_min.min(-(upm_f * 0.2).round() as i16);
-    let line_gap = (upm_f * 0.2).round() as i16;
+    // Vertical metrics: the same in every master and instance.
+    let vm = options.vertical.unwrap_or_else(|| info::vertical_metrics(project));
+    let (ascender, descender, line_gap) = (vm.ascender, vm.descender, vm.line_gap);
     let pa_top = to_i16(metrics.pa_top);
 
     // A slanted master leans the caret and marks the font italic.
@@ -340,11 +360,17 @@ fn build(
         let drawn: Vec<u32> = glyphs.iter().filter(|g| g.advance > 0).map(|g| u32::from(g.advance)).collect();
         (drawn.iter().sum::<u32>() / drawn.len().max(1) as u32) as i16
     };
+    let ranges = info::unicode_ranges(glyphs.iter().filter_map(|g| g.codepoint));
+    let vendor = vendor_tag(&project.info.vendor_id);
     let os2 = Os2 {
         x_avg_char_width: avg_width,
-        us_weight_class: 400,
-        us_width_class: 5,
-        fs_type: 0,
+        us_weight_class: options
+            .weight_class
+            .or(project.info.weight_class)
+            .unwrap_or_else(|| info::weight_from_style(&options.style_name))
+            .clamp(1, 1000),
+        us_width_class: options.width_class.or(project.info.width_class).unwrap_or(5).clamp(1, 9),
+        fs_type: project.info.embedding.fs_type(),
         y_subscript_x_size: (upm_f * 0.65).round() as i16,
         y_subscript_y_size: (upm_f * 0.6).round() as i16,
         y_subscript_y_offset: (upm_f * 0.075).round() as i16,
@@ -353,10 +379,11 @@ fn build(
         y_superscript_y_offset: (upm_f * 0.35).round() as i16,
         y_strikeout_size: (upm_f * 0.05).round() as i16,
         y_strikeout_position: (f64::from(pa_top) * 0.5).round() as i16,
-        // Basic Latin (bit 0, for the space) and Ethiopic (bit 75).
-        ul_unicode_range_1: 1,
-        ul_unicode_range_3: 1 << (75 - 64),
-        ach_vend_id: Tag::new(b"NONE"),
+        ul_unicode_range_1: ranges[0],
+        ul_unicode_range_2: ranges[1],
+        ul_unicode_range_3: ranges[2],
+        ul_unicode_range_4: ranges[3],
+        ach_vend_id: Tag::new(&vendor),
         fs_selection: if italic != 0.0 {
             SelectionFlags::ITALIC | SelectionFlags::USE_TYPO_METRICS
         } else {
@@ -367,8 +394,8 @@ fn build(
         s_typo_ascender: ascender,
         s_typo_descender: descender,
         s_typo_line_gap: line_gap,
-        us_win_ascent: ascender.max(0) as u16,
-        us_win_descent: descender.unsigned_abs(),
+        us_win_ascent: vm.win_ascent,
+        us_win_descent: vm.win_descent,
         ul_code_page_range_1: Some(1),
         ul_code_page_range_2: Some(0),
         sx_height: Some(pa_top),
@@ -387,7 +414,7 @@ fn build(
     let mut records: Vec<(u16, String)> = vec![
         (1, family.to_string()),
         (2, style.to_string()),
-        (3, format!("{version};NONE;{ps_name};{}", options.timestamp)),
+        (3, format!("{version};{};{ps_name};{}", String::from_utf8_lossy(&vendor).trim(), options.timestamp)),
         (4, full),
         (5, version),
         (6, ps_name),
@@ -395,15 +422,32 @@ fn build(
     if !options.designer.trim().is_empty() {
         records.push((9, options.designer.trim().to_string()));
     }
+    let fi = &project.info;
+    for (id, text) in [
+        (0, &fi.copyright),
+        (7, &fi.trademark),
+        (8, &fi.manufacturer),
+        (10, &fi.description),
+        (11, &fi.vendor_url),
+        (12, &fi.designer_url),
+        (13, &fi.license),
+        (14, &fi.license_url),
+    ] {
+        if !text.trim().is_empty() {
+            records.push((id, text.trim().to_string()));
+        }
+    }
     if let Some(v) = &var {
         records.extend(v.names.iter().cloned());
     }
     records.extend(layout.names.iter().cloned());
-    records.sort_by_key(|(id, _)| *id);
+    let mut records: Vec<(u16, u16, String)> = records.into_iter().map(|(id, s)| (0x409, id, s)).collect();
+    records.extend(info::localized_names(&project.info.localized_family, style));
+    records.sort_by_key(|(lang, id, _)| (*lang, *id));
     let name = Name::new(
         records
             .into_iter()
-            .map(|(id, s)| NameRecord::new(3, 1, 0x409, NameId::new(id), OffsetMarker::new(s)))
+            .map(|(lang, id, s)| NameRecord::new(3, 1, lang, NameId::new(id), OffsetMarker::new(s)))
             .collect(),
     );
 

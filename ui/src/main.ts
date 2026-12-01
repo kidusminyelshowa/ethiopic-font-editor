@@ -63,6 +63,7 @@ import { resolve as resolveKern } from "./kerning";
 import { design, designSections, initMasters, loadDesign, masterDrawingsSection, onDesign, proofAxes, proofLocation } from "./mastersPanel";
 import { partSection, stateRef } from "./partAxes";
 import { alternatesSection } from "./alternates";
+import { fontInfoSections } from "./fontInfo";
 import { anchorsSection, builtSection } from "./anchorSide";
 
 setupChrome();
@@ -734,6 +735,7 @@ function renderFontProperties(p: FontProperties) {
         el("div", { class: "field static" }, el("span", {}, "Units per em"), el("strong", {}, String(p.metrics.units_per_em))),
       ),
       slantRow(italicAngle, (v) => (italicAngle = v), save),
+      ...fontInfoSections(info, p, () => void save().then(renderEmptyInspector)),
       ...designSections(),
     ),
   );

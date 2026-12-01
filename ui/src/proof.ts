@@ -21,6 +21,8 @@ export interface ProofPrefs {
   kern: boolean;
   underline: boolean;
   strike: boolean;
+  /** Use the font's own line spacing instead of the line height. */
+  fontSpacing: boolean;
   open: boolean;
 }
 
@@ -35,6 +37,7 @@ const DEFAULTS: ProofPrefs = {
   kern: true,
   underline: false,
   strike: false,
+  fontSpacing: false,
   open: false,
 };
 
@@ -155,7 +158,7 @@ export function initProof(container: HTMLElement, h: ProofHooks): void {
     });
     return el("label", { class: "proof-range", title: label }, el("span", { class: "proof-range-label" }, label), range, out);
   };
-  const flag = (label: string, key: "waterfall" | "invert" | "kern" | "underline" | "strike", title: string) => {
+  const flag = (label: string, key: "waterfall" | "invert" | "kern" | "underline" | "strike" | "fontSpacing", title: string) => {
     const b = el("button", { class: `proof-flag${proof[key] ? " on" : ""}`, "aria-pressed": String(proof[key]), title }, label);
     b.addEventListener("click", () => {
       proof[key] = !proof[key];
@@ -186,6 +189,7 @@ export function initProof(container: HTMLElement, h: ProofHooks): void {
     tpl,
     num("Size", proof.size, 8, 200, 1, (v) => (proof.size = v), " px"),
     num("Line height", proof.lineHeight, 0.8, 3, 0.05, (v) => (proof.lineHeight = v)),
+    flag("Font", "fontSpacing", "Line spacing from the font's ascender, descender and line gap"),
     align,
     flag("Waterfall", "waterfall", "The first line at every size"),
     flag("Kerning", "kern", "Kerning on or off"),
@@ -223,7 +227,7 @@ function apply(): void {
   fall.style.setProperty("--proof-deco", deco);
   if (proof.open) {
     text.style.fontSize = `${proof.size}px`;
-    text.style.lineHeight = String(proof.lineHeight);
+    text.style.lineHeight = proof.fontSpacing ? "normal" : String(proof.lineHeight);
     text.style.textAlign = proof.align;
     text.rows = 4;
   } else {

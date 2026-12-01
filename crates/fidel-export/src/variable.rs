@@ -67,6 +67,15 @@ pub fn export_instance(
     let at = project.instance_at(&instance.location).map_err(|e| ExportError::Design(e.to_string()))?;
     let mut options = options.clone();
     options.style_name = instance.name.clone();
+    // Each instance's weight and width follow its place on the axes; the
+    // line spacing is the family's.
+    if let Some(w) = instance.location.get("wght") {
+        options.weight_class.get_or_insert(w.round().clamp(1.0, 1000.0) as u16);
+    }
+    if let Some(w) = instance.location.get("wdth") {
+        options.width_class.get_or_insert(crate::info::width_from_percent(*w));
+    }
+    options.vertical.get_or_insert_with(|| crate::info::vertical_metrics(project));
     super::export(&at, &options)
 }
 

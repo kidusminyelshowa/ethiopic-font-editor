@@ -262,3 +262,43 @@ fn italic_angle_marks_the_font_italic() {
     assert!(font.os2().unwrap().fs_selection().contains(skrifa::raw::tables::os2::SelectionFlags::ITALIC));
     assert!(font.hhea().unwrap().caret_slope_run() > 0);
 }
+
+#[test]
+fn font_info_goes_into_os2_and_name() {
+    let mut p = project();
+    p.info.vendor_id = "HOHE".into();
+    p.info.copyright = "Copyright 2026 Test".into();
+    p.info.license_url = "https://openfontlicense.org".into();
+    p.info.localized_family.insert("am".into(), "ሙከራ".into());
+    p.info.embedding = Embedding::Editable;
+    p.info.vertical.line_gap = Some(100.0);
+    let font =
+        export(&p, &ExportOptions { style_name: "Bold".into(), ..ExportOptions::new("Test Geez") }).unwrap();
+    let f = FontRef::new(&font.bytes).unwrap();
+    let os2 = f.os2().unwrap();
+    assert_eq!(os2.us_weight_class(), 700);
+    assert_eq!(os2.fs_type(), 8);
+    assert_eq!(&os2.ach_vend_id().to_be_bytes(), b"HOHE");
+    assert_eq!(os2.s_typo_line_gap(), 100);
+    assert!(os2.ul_unicode_range_3() & (1 << (75 - 64)) != 0, "Ethiopic");
+    assert!(os2.ul_unicode_range_1() & 1 != 0, "Basic Latin for the space");
+    let copy = f.localized_strings(skrifa::string::StringId::COPYRIGHT_NOTICE).english_or_first().unwrap();
+    assert_eq!(copy.to_string(), "Copyright 2026 Test");
+    let am = f
+        .localized_strings(skrifa::string::StringId::FAMILY_NAME)
+        .find(|s| s.language() == Some("am-ET"))
+        .map(|s| s.to_string());
+    assert_eq!(am.as_deref(), Some("ሙከራ"));
+}
+
+#[test]
+fn vertical_metrics_cover_every_master() {
+    let mut p = project();
+    let vm = fidel_export::info::vertical_metrics(&p);
+    assert!(vm.ascender >= 800 && vm.descender <= -200);
+    assert!(vm.win_ascent as i16 >= vm.y_max && -(vm.win_descent as i32) <= i32::from(vm.y_min));
+    assert!(fidel_export::info::clipped(&p, &vm).is_empty());
+    p.info.vertical.win_ascent = Some(100.0);
+    let vm = fidel_export::info::vertical_metrics(&p);
+    assert!(!fidel_export::info::clipped(&p, &vm).is_empty(), "a short Windows ascent clips");
+}

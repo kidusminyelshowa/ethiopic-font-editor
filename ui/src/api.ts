@@ -98,6 +98,46 @@ export interface FontInfo {
   designer: string;
   /** Word space in font units; null for 0.3 em. */
   space_width?: number | null;
+  vendor_id?: string;
+  copyright?: string;
+  trademark?: string;
+  manufacturer?: string;
+  description?: string;
+  license?: string;
+  license_url?: string;
+  vendor_url?: string;
+  designer_url?: string;
+  /** Family names by language tag ("am", "ti", "om"). */
+  localized_family?: Record<string, string>;
+  weight_class?: number | null;
+  width_class?: number | null;
+  embedding?: "installable" | "editable" | "previewPrint" | "restricted";
+  vertical?: VerticalOverrides;
+}
+
+export interface VerticalOverrides {
+  ascender?: number | null;
+  descender?: number | null;
+  line_gap?: number | null;
+  win_ascent?: number | null;
+  win_descent?: number | null;
+}
+
+export interface VerticalMetrics {
+  ascender: number;
+  descender: number;
+  lineGap: number;
+  winAscent: number;
+  winDescent: number;
+  yMax: number;
+  yMin: number;
+}
+
+export interface ClippedGlyph {
+  ch: string;
+  master: string;
+  yMax: number;
+  yMin: number;
 }
 
 export interface FontProperties {
@@ -106,6 +146,8 @@ export interface FontProperties {
   defaultFamilyName: string;
   glyphs: number;
   drawn: number;
+  vertical: VerticalMetrics;
+  clipped: ClippedGlyph[];
 }
 
 export interface SymbolCell {

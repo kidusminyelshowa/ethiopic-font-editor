@@ -955,6 +955,9 @@ pub struct FontProperties {
     default_family_name: String,
     glyphs: usize,
     drawn: usize,
+    /// Line spacing as exported, and the glyphs Windows would clip.
+    vertical: fidel_export::info::VerticalMetrics,
+    clipped: Vec<fidel_export::info::Clipped>,
 }
 
 #[tauri::command]
@@ -964,7 +967,11 @@ fn font_properties(state: State<'_, AppState>) -> FontProperties {
     let options = fidel_export::ExportOptions::new("Count");
     let drawn = fidel_export::export(&project, &options).map(|f| f.exported.len()).unwrap_or(0);
     let grid = FidelGrid::from_project(&project);
+    let vertical = fidel_export::info::vertical_metrics(&project);
+    let clipped = fidel_export::info::clipped(&project, &vertical);
     FontProperties {
+        vertical,
+        clipped,
         info: project.info.clone(),
         metrics: project.metrics.clone(),
         default_family_name,
