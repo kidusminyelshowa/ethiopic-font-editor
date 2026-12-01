@@ -164,6 +164,26 @@ pub async fn ai_review(
     .map_err(err)?
 }
 
+/// A drafted outline for an empty base or symbol, from a PNG of the
+/// character in a reference font.
+#[tauri::command]
+pub async fn ai_draft(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    target: String,
+    ch: String,
+    reference: String,
+) -> CmdResult<fidel_ai::Draft> {
+    let c = ch.chars().next().ok_or("No character to draft")?;
+    let ai = assistant(&app)?;
+    let project = state.project().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        fidel_ai::draft::draft_glyph(ai.as_ref(), &project, &target, c, &reference).map_err(err)
+    })
+    .await
+    .map_err(err)?
+}
+
 /// Spacing and kerning proposals from a PNG of text set in the font.
 #[tauri::command]
 pub async fn ai_spacing(

@@ -66,7 +66,7 @@ import { alternatesSection } from "./alternates";
 import { fontInfoSections } from "./fontInfo";
 import { showQaReport } from "./qa";
 import { showExportProfiles } from "./exportProfiles";
-import { runReview, runSpacing, showAiSettings, type AiHost } from "./ai";
+import { parseTarget, runDraft, runReview, runSpacing, showAiSettings, type AiHost } from "./ai";
 import { anchorsSection, builtSection } from "./anchorSide";
 
 setupChrome();
@@ -1929,6 +1929,28 @@ function openChar(ch: string) {
   if (sym) selectSymbol(sym.id);
 }
 
+/** The base or symbol to draft: the one open in the editor, or the one selected in the grid. */
+function draftChoice(): { target: string; ch: string } | null {
+  const g = state.grid;
+  if (!g) return null;
+  const forBase = (base: string) => {
+    const ch = g.rows.find((r) => r.base === base)?.cells.find((c) => c.order === "giiz")?.codepoint;
+    return ch ? { target: `base:${base}`, ch } : null;
+  };
+  const forSymbol = (id: string) => {
+    const ch = g.symbols.find((x) => x.id === id)?.codepoint;
+    return ch ? { target: `symbol:${id}`, ch } : null;
+  };
+  if (state.view === "editor") {
+    const t = parseTarget(ui.drawingSelect.value);
+    if (t?.kind === "base") return forBase(t.id);
+    if (t?.kind === "symbol") return forSymbol(t.id);
+  }
+  if (state.selectedSymbol) return forSymbol(state.selectedSymbol);
+  if (state.selected) return forBase(baseOf(state.selected.family));
+  return null;
+}
+
 const aiHost: AiHost = {
   status: api.aiStatus,
   setKey: api.setAiKey,
@@ -1937,6 +1959,18 @@ const aiHost: AiHost = {
   family: () => proofFace?.family ?? null,
   review: api.aiReview,
   spacing: api.aiSpacing,
+  draft: api.aiDraft,
+  draftChoice,
+  useDraft: async (target, contours, advance, asBackground) => {
+    const t = parseTarget(target);
+    if (!t) return;
+    if (asBackground) await api.setBackground(target, contours);
+    else {
+      await api.setDrawing(t, contours);
+      await api.setAdvance(t, advance);
+    }
+    await openDrawing(t);
+  },
   open: openChar,
   applySpacing: (target, lsb, rsb) => api.setMetricKeys(target, { left: `=${lsb}`, right: `=${rsb}` }),
   applyKern: (left, right, value) => api.setKernPair(left, right, value).then(() => undefined),
@@ -2390,6 +2424,7 @@ document.querySelectorAll<HTMLElement>("[data-menu]").forEach((b) =>
     const m = b.dataset.menu;
     if (m === "ai-review") void runReview(aiHost);
     else if (m === "ai-spacing") void runSpacing(aiHost);
+    else if (m === "ai-draft") void runDraft(aiHost);
     else if (m === "ai-settings") void showAiSettings(aiHost);
     else if (m === "export") void exportFont();
     else if (m === "export-variable") void exportVariable();

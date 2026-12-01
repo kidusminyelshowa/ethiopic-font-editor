@@ -3677,3 +3677,24 @@ body.kerning .side-list {
 .ai-what {
   font-weight: 600;
 }
+
+.ai-draft {
+  display: flex;
+  justify-content: center;
+  background: var(--cell);
+  border-radius: 8px;
+  padding: 8px;
+}
+.ai-draft-preview {
+  width: 100%;
+  max-height: 320px;
+}
+.ai-draft-preview path {
+  fill: var(--ink);
+}
+.ai-draft-box {
+  fill: none;
+  stroke: var(--hairline);
+  stroke-width: 4;
+  stroke-dasharray: 12 8;
+}

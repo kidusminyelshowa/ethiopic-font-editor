@@ -722,6 +722,19 @@ fn remove_master(state: State<'_, AppState>, index: usize) -> CmdResult<editor::
     design_change(&state, |p| p.remove_master(index))
 }
 
+/// Make every drawing of the master being edited bolder (or lighter, for a
+/// negative amount) by some units of stem width.
+#[tauri::command]
+fn embolden_master(state: State<'_, AppState>, delta: f64) -> CmdResult<()> {
+    let upm = f64::from(state.project().metrics.units_per_em);
+    if !delta.is_finite() || delta.abs() > upm / 4.0 {
+        return Err(format!("Change the weight by at most {} units", upm / 4.0));
+    }
+    state.project().embolden_master(delta);
+    state.mark_dirty();
+    Ok(())
+}
+
 /// Lean every drawing of the master being edited by some degrees.
 #[tauri::command]
 fn slant_master(state: State<'_, AppState>, degrees: f64) -> CmdResult<()> {
@@ -1343,6 +1356,7 @@ pub fn run() {
             ai::set_ai_key,
             ai::set_ai_settings,
             ai::ai_review,
+            ai::ai_draft,
             ai::ai_spacing,
             ai::ai_glyphs,
             set_export_profiles,
@@ -1369,6 +1383,7 @@ pub fn run() {
             remove_master,
             switch_master,
             slant_master,
+            embolden_master,
             set_instances,
             export_variable,
             export_instances,

@@ -50,6 +50,7 @@ pub mod project;
 pub mod resolve;
 pub mod scope;
 pub mod spacing;
+pub mod weight;
 
 pub use alteration::{Alteration, AlterationId, Placement, Region, Verb};
 pub use base::{Base, BaseId};

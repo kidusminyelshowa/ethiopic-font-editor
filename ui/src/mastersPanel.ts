@@ -65,6 +65,25 @@ async function change(run: () => Promise<DesignData>, switched = false): Promise
   }
 }
 
+/** Make the master being edited bolder or lighter, as a draft to refine. */
+function weightRow(): HTMLElement {
+  const by = el("input", { type: "number", value: "40", min: "1", step: "5", title: "Units of stem width to add or take away" }) as HTMLInputElement;
+  const run = (sign: number) => {
+    const v = Math.abs(Number(by.value));
+    if (!Number.isFinite(v) || v === 0) return;
+    void change(async () => {
+      await api.emboldenMaster(sign * v);
+      host.toast(sign > 0 ? `Stems ${v} units heavier` : `Stems ${v} units lighter`);
+      return api.getDesign();
+    }, true);
+  };
+  const bolder = el("button", { class: "pill small ghost", title: "Grow every outline in this master; glyphs widen to keep their sidebearings" }, "Bolder");
+  const lighter = el("button", { class: "pill small ghost", title: "Thin every outline in this master; glyphs narrow to keep their sidebearings" }, "Lighter");
+  bolder.addEventListener("click", () => run(1));
+  lighter.addEventListener("click", () => run(-1));
+  return el("label", { class: "field slant-field" }, el("span", {}, "Draft weight"), el("div", { class: "slant-input" }, by, bolder, lighter));
+}
+
 export function switchMaster(index: number): Promise<void> {
   return change(() => api.switchMaster(index), true);
 }
@@ -221,6 +240,7 @@ export function designSections(): Node[] {
               ),
             ]
           : []),
+        ...(active ? [weightRow()] : []),
         ...(i === d.default ? [el("p", { class: "side-note" }, "Default master")] : []),
       ),
     );

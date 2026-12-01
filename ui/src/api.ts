@@ -579,6 +579,7 @@ export const api = {
     invoke<void>("set_attach_offset", { family, alteration, offset }),
   fontProperties: () => invoke<FontProperties>("font_properties"),
   slantMaster: (degrees: number) => invoke<void>("slant_master", { degrees }),
+  emboldenMaster: (delta: number) => invoke<void>("embolden_master", { delta }),
   setFontProperties: (info: FontInfo, paTop: number, paBottom: number, italicAngle?: number) =>
     invoke<void>("set_font_properties", { info, paTop, paBottom, italicAngle: italicAngle ?? null }),
   familyPreview: (family: string) => invoke<FidelPreview[]>("family_preview", { family }),
@@ -626,6 +627,7 @@ export const api = {
   aiGlyphs: () => invoke<AiGlyph[]>("ai_glyphs"),
   aiReview: (sheet: string) => invoke<AiReview>("ai_review", { sheet }),
   aiSpacing: (proof: string, sample: string) => invoke<AiProposals>("ai_spacing", { proof, sample }),
+  aiDraft: (target: string, ch: string, reference: string) => invoke<AiDraft>("ai_draft", { target, ch, reference }),
   setExportProfiles: (profiles: ExportProfile[]) => invoke<void>("set_export_profiles", { profiles }),
   runExportProfile: (index: number, dir: string | null) => invoke<{ files: string[]; problems: string[] }>("run_export_profile", { index, dir }),
   excludedChars: () => invoke<string[]>("excluded_chars"),
@@ -737,6 +739,17 @@ export interface AiReviewItem {
 export interface AiReview {
   summary: string;
   items: AiReviewItem[];
+  usage: AiUsage;
+}
+
+export interface AiDraft {
+  target: string;
+  contours: Contour[];
+  /** y-up path data, for a preview. */
+  preview: string;
+  advance: number;
+  upm: number;
+  notes: string;
   usage: AiUsage;
 }
 

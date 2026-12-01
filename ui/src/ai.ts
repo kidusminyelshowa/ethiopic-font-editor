@@ -2,7 +2,7 @@
 // kerning proposals the designer picks from. Pictures are drawn here with
 // the live proof font and sent with the glyph table.
 
-import type { AiGlyph, AiProposals, AiProvider, AiReview, AiStatus, AiUsage, DrawingTarget } from "./api";
+import type { AiDraft, AiGlyph, AiProposals, AiProvider, AiReview, AiStatus, AiUsage, DrawingTarget } from "./api";
 import { el } from "./dom";
 
 /** What a run cost, as the provider reported it. */
@@ -95,6 +95,9 @@ export interface AiHost {
   family: () => string | null;
   review: (sheet: string) => Promise<AiReview>;
   spacing: (proof: string, sample: string) => Promise<AiProposals>;
+  draft: (target: string, ch: string, reference: string) => Promise<AiDraft>;
+  draftChoice: () => { target: string; ch: string } | null;
+  useDraft: (target: string, contours: AiDraft["contours"], advance: number, asBackground: boolean) => Promise<void>;
   open: (ch: string) => void;
   applySpacing: (target: DrawingTarget, lsb: number, rsb: number) => Promise<void>;
   applyKern: (left: string, right: string, value: number) => Promise<void>;
@@ -285,6 +288,81 @@ export async function runSpacing(host: AiHost) {
       }
       host.afterApply();
     });
+  } catch (e) {
+    wait.remove();
+    host.toast(String(e), "error");
+  }
+}
+
+/** The character in the system's Ethiopic font, as base64 PNG: what to draw, not how. */
+export function renderReference(ch: string): string {
+  const c = document.createElement("canvas");
+  c.width = c.height = 384;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#fff";
+  g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = "#000";
+  const fonts = getComputedStyle(document.documentElement).getPropertyValue("--ethiopic").trim() || `"Noto Sans Ethiopic", "Nyala", "Kefa", serif`;
+  g.font = `300px ${fonts}`;
+  g.textAlign = "center";
+  g.fillText(ch, c.width / 2, 300);
+  return png(c);
+}
+
+/** A y-up outline as an SVG preview with the baseline and advance shown. */
+export function draftPreview(d: AiDraft, upm: number): SVGSVGElement {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  const top = upm * 0.8;
+  const w = Math.max(d.advance, upm * 0.5);
+  svg.setAttribute("viewBox", `-40 ${-top - 40} ${w + 80} ${upm + 80}`);
+  svg.setAttribute("class", "ai-draft-preview");
+  const box = document.createElementNS(ns, "rect");
+  box.setAttribute("x", "0");
+  box.setAttribute("y", String(-top));
+  box.setAttribute("width", String(d.advance));
+  box.setAttribute("height", String(upm));
+  box.setAttribute("class", "ai-draft-box");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", d.preview);
+  path.setAttribute("transform", "scale(1,-1)");
+  svg.append(box, path);
+  return svg;
+}
+
+/** AI drafts the open or selected letter or symbol; the designer keeps it as the drawing or a background. */
+export async function runDraft(host: AiHost) {
+  const pick = host.draftChoice();
+  if (!pick) return host.toast("Open or select a letter or symbol to draft.", "error");
+  const st = await host.status();
+  if (!st.hasKey) return void showAiSettings(host, () => void runDraft(host));
+  const drawn = (await host.glyphs()).some((g) => g.target === pick.target);
+  const wait = busy("AI draft", `Drafting ${pick.ch} in the style of your drawn glyphs. This takes up to a minute.`);
+  try {
+    const d = await host.draft(pick.target, pick.ch, renderReference(pick.ch));
+    wait.remove();
+    const asDrawing = el("button", { class: "pill small", title: drawn ? "This glyph is drawn already; keep the draft as a background to trace" : "Put the draft in as the drawing, to edit" }, "Use as drawing");
+    (asDrawing as HTMLButtonElement).disabled = drawn;
+    const asBack = el("button", { class: "pill small ghost", title: "Show the draft behind the drawing, to trace over" }, "Use as background");
+    const discard = el("button", { class: "pill small ghost" }, "Discard");
+    const box = dialog(
+      `AI draft of ${pick.ch}`,
+      [el("div", { class: "ai-draft" }, draftPreview(d, d.upm)), el("p", { class: "shortcuts-note" }, d.notes), el("p", { class: "shortcuts-note subtle" }, `Width ${d.advance}. Cost: ${cost(d.usage)}`)],
+      [discard, el("span", { class: "grow" }), asBack, asDrawing],
+    );
+    const use = async (bg: boolean) => {
+      try {
+        await host.useDraft(d.target, d.contours, d.advance, bg);
+        box.remove();
+        host.toast(bg ? "Draft is in the background" : "Draft is in. Edit away.");
+        host.afterApply();
+      } catch (e) {
+        host.toast(String(e), "error");
+      }
+    };
+    asDrawing.addEventListener("click", () => void use(false));
+    asBack.addEventListener("click", () => void use(true));
+    discard.addEventListener("click", () => box.remove());
   } catch (e) {
     wait.remove();
     host.toast(String(e), "error");
