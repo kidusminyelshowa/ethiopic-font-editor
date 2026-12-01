@@ -42,6 +42,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: npm ci
       - run: npm test
+      # The Windows bundle includes the Explorer thumbnail DLL, which the
+      # app's build script expects to exist.
+      - if: runner.os == 'Windows'
+        run: cargo build --release -p hohe-thumbnail
       - run: cargo test -p ethiopic-font-editor
       # Signed updater files are only made by the release workflow.
       - run: npx tauri build --bundles ${{ matrix.bundles }} --config '{"bundle":{"createUpdaterArtifacts":false}}'
