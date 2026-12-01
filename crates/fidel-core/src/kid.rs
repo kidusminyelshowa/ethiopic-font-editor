@@ -19,6 +19,7 @@
 //!                               the active one, each with its drawings
 //! comments.json                 comments on drawings and fidel
 //! history.json                  named versions and branches
+//! thumbnail.png                 a picture of a few glyphs, for file previews
 //! history/<id>.kid              each version, a whole .kid package
 //! ```
 //!
@@ -83,6 +84,9 @@ fn geez_only() -> BTreeSet<CharSet> {
 }
 
 /// Write `project` as a .kid package.
+/// The preview picture Explorer and Finder show.
+pub const THUMBNAIL: &str = "thumbnail.png";
+
 pub fn write<W: Write + Seek>(project: &Project, writer: W) -> Result<(), KidError> {
     let mut entries: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     let manifest = Manifest {
@@ -156,8 +160,12 @@ pub fn write<W: Write + Seek>(project: &Project, writer: W) -> Result<(), KidErr
         zip.start_file(name, options)?;
         zip.write_all(&bytes)?;
     }
-    // Snapshots are .kid packages already: stored, not compressed again.
+    // Snapshots and the PNG are compressed already: stored, not compressed again.
     let stored = options.compression_method(CompressionMethod::Stored);
+    if let Some(png) = crate::thumbnail::thumbnail_png(project) {
+        zip.start_file(THUMBNAIL, stored)?;
+        zip.write_all(&png)?;
+    }
     for v in &project.history.versions {
         zip.start_file(format!("history/{}.kid", v.id), stored)?;
         zip.write_all(&v.snapshot)?;

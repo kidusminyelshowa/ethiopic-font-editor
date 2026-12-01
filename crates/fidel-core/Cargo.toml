@@ -10,5 +10,6 @@ flo_curves = "0.8.1"
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+tiny-skia = { version = "0.11", default-features = false, features = ["std", "png-format"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
