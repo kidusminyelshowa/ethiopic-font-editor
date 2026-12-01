@@ -66,6 +66,7 @@ import { alternatesSection } from "./alternates";
 import { fontInfoSections } from "./fontInfo";
 import { showQaReport } from "./qa";
 import { showExportProfiles } from "./exportProfiles";
+import { runReview, runSpacing, showAiSettings, type AiHost } from "./ai";
 import { anchorsSection, builtSection } from "./anchorSide";
 
 setupChrome();
@@ -1917,6 +1918,35 @@ async function afterProjectChanged(info: ProjectInfo) {
 }
 
 /** Save as UFO for other editors; with masters, a designspace beside one UFO each. */
+/** Open the glyph for a character in the grid: its fidel or symbol. */
+function openChar(ch: string) {
+  showView("grid");
+  for (const row of state.grid?.rows ?? []) {
+    const cell = row.cells.find((c) => c.codepoint === ch);
+    if (cell) return void select(row.family, cell.order);
+  }
+  const sym = state.grid?.symbols.find((s) => s.codepoint === ch);
+  if (sym) selectSymbol(sym.id);
+}
+
+const aiHost: AiHost = {
+  status: api.aiStatus,
+  setKey: api.setAiKey,
+  glyphs: api.aiGlyphs,
+  family: () => proofFace?.family ?? null,
+  review: api.aiReview,
+  spacing: api.aiSpacing,
+  open: openChar,
+  applySpacing: (target, lsb, rsb) => api.setMetricKeys(target, { left: `=${lsb}`, right: `=${rsb}` }),
+  applyKern: (left, right, value) => api.setKernPair(left, right, value).then(() => undefined),
+  afterApply: () => {
+    void refreshGrid();
+    void refreshProof();
+    void refreshProjectInfo();
+  },
+  toast,
+};
+
 /** Saved export settings, run one at a time or all at once. */
 async function exportProfilesDialog() {
   try {
@@ -2357,7 +2387,10 @@ onShortcuts(refreshToolTitles);
 document.querySelectorAll<HTMLElement>("[data-menu]").forEach((b) =>
   b.addEventListener("click", () => {
     const m = b.dataset.menu;
-    if (m === "export") void exportFont();
+    if (m === "ai-review") void runReview(aiHost);
+    else if (m === "ai-spacing") void runSpacing(aiHost);
+    else if (m === "ai-settings") void showAiSettings(aiHost);
+    else if (m === "export") void exportFont();
     else if (m === "export-variable") void exportVariable();
     else if (m === "export-instances") void exportInstances();
     else if (m === "masters") showProperties();

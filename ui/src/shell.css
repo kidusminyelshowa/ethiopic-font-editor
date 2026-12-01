@@ -3657,3 +3657,23 @@ body.kerning .side-list {
   flex-wrap: wrap;
   gap: 6px;
 }
+.ai-panel {
+  width: min(600px, calc(100vw - 32px));
+}
+.ai-body {
+  padding: 4px 16px 8px;
+}
+.ai-busy {
+  padding-bottom: 16px;
+}
+.ai-proposal {
+  display: grid;
+  grid-template-columns: auto 120px 1fr;
+  gap: 8px;
+  align-items: baseline;
+  padding: 4px 0;
+  font-size: 12px;
+}
+.ai-what {
+  font-weight: 600;
+}

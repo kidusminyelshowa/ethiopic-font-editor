@@ -620,6 +620,11 @@ export const api = {
   removeAlternate: (id: string) => invoke<void>("remove_alternate", { id }),
   setSymbolCodepoint: (id: string, codepoint: string) => invoke<void>("set_symbol_codepoint", { id, codepoint }),
   qaReport: () => invoke<QaReport>("qa_report"),
+  aiStatus: () => invoke<AiStatus>("ai_status"),
+  setAiKey: (key: string) => invoke<void>("set_ai_key", { key }),
+  aiGlyphs: () => invoke<AiGlyph[]>("ai_glyphs"),
+  aiReview: (sheet: string) => invoke<AiReview>("ai_review", { sheet }),
+  aiSpacing: (proof: string, sample: string) => invoke<AiProposals>("ai_spacing", { proof, sample }),
   setExportProfiles: (profiles: ExportProfile[]) => invoke<void>("set_export_profiles", { profiles }),
   runExportProfile: (index: number, dir: string | null) => invoke<{ files: string[]; problems: string[] }>("run_export_profile", { index, dir }),
   excludedChars: () => invoke<string[]>("excluded_chars"),
@@ -691,4 +696,46 @@ export interface QaReport {
   items: QaItem[];
   errors: number;
   warnings: number;
+}
+
+export interface AiStatus {
+  hasKey: boolean;
+  fromEnv: boolean;
+  model: string;
+}
+
+export interface AiGlyph {
+  target: string;
+  ch: string;
+  advance: number;
+  lsb: number;
+  rsb: number;
+  bottom: number;
+  top: number;
+}
+
+export interface AiUsage {
+  inputTokens: number;
+  outputTokens: number;
+}
+
+export interface AiReviewItem {
+  ch: string;
+  category: string;
+  severity: "error" | "warning" | "info";
+  message: string;
+  suggestion: string;
+}
+
+export interface AiReview {
+  summary: string;
+  items: AiReviewItem[];
+  usage: AiUsage;
+}
+
+export interface AiProposals {
+  summary: string;
+  spacing: { ch: string; target: string; lsb: number; rsb: number; reason: string }[];
+  kerning: { left: string; right: string; value: number; reason: string }[];
+  usage: AiUsage;
 }

@@ -1,6 +1,7 @@
 //! Tauri shell. The UI calls the commands below; all font logic lives in
 //! `fidel-core`.
 
+mod ai;
 mod editor;
 mod grid;
 mod install;
@@ -1338,6 +1339,11 @@ pub fn run() {
             import_font,
             export_ufo,
             qa_report,
+            ai::ai_status,
+            ai::set_ai_key,
+            ai::ai_review,
+            ai::ai_spacing,
+            ai::ai_glyphs,
             set_export_profiles,
             run_export_profile,
             set_excluded,
