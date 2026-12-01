@@ -24,6 +24,16 @@ use write_fonts::tables::post::Post;
 use write_fonts::types::{FWord, Fixed, GlyphId, LongDateTime, NameId, Tag, UfWord};
 use write_fonts::{FontBuilder, OffsetMarker};
 
+pub mod features;
+pub mod import;
+pub mod info;
+pub mod profile;
+pub mod qa;
+pub mod ufo;
+mod variable;
+pub mod woff;
+pub use variable::{export_instance, export_variable, VariableFont};
+
 /// Largest distance, in font units, between a cubic and its quadratic stand-in.
 pub const CURVE_ACCURACY: f64 = 0.5;
 
@@ -43,6 +53,17 @@ pub struct ExportOptions {
     pub timestamp: i64,
     /// Written as the font's designer (name ID 9) when not empty.
     pub designer: String,
+    /// For proofs: when the hand-written feature code does not compile,
+    /// leave it out instead of failing.
+    pub skip_bad_features: bool,
+    /// OS/2 weight class; `None` uses the font info, then the style name.
+    pub weight_class: Option<u16>,
+    /// OS/2 width class; `None` uses the font info.
+    pub width_class: Option<u16>,
+    /// Line spacing; `None` computes it from the project's masters.
+    pub vertical: Option<info::VerticalMetrics>,
+    /// Merge overlapping contours (static fonts only).
+    pub remove_overlap: bool,
 }
 
 impl ExportOptions {
@@ -53,6 +74,11 @@ impl ExportOptions {
             version: 1.0,
             timestamp: 0,
             designer: String::new(),
+            skip_bad_features: false,
+            weight_class: None,
+            width_class: None,
+            vertical: None,
+            remove_overlap: false,
         }
     }
 }
@@ -79,6 +105,10 @@ pub enum ExportError {
     TooManyGlyphs,
     #[error("could not write the font: {0}")]
     Write(String),
+    #[error("{0}")]
+    Design(String),
+    #[error("the feature code has an error: {0}")]
+    Features(String),
 }
 
 struct GlyphOut {
@@ -93,40 +123,24 @@ pub fn export(project: &Project, options: &ExportOptions) -> Result<ExportedFont
     if family.is_empty() {
         return Err(ExportError::NoFamilyName);
     }
-    let upm = project.metrics.units_per_em;
-    let upm_f = f64::from(upm);
-
-    let mut glyphs = vec![
-        notdef(upm_f),
-        GlyphOut {
-            name: "space".into(),
-            codepoint: Some(' '),
-            advance: (upm_f * 0.3).round() as u16,
-            glyph: Glyph::Empty,
-        },
-    ];
+    let mut glyphs = fixed_glyphs(project);
     let mut exported = Vec::new();
     let mut skipped = Vec::new();
 
-    // Every fidel and symbol in the project's character sets, by codepoint.
-    let mut items: Vec<(char, Vec<Contour>, f64)> = Order::ALL
-        .iter()
-        .chain(Order::EXTRA.iter())
-        .flat_map(|&o| project.resolve_order(o))
-        .filter_map(|f| {
-            let ch = f.codepoint?;
-            Some((ch, f.contours.into_iter().map(|c| c.contour).collect(), f.advance_width))
-        })
-        .chain(project.symbols.values().map(|s| (s.codepoint, s.contours.clone(), s.advance_width)))
-        .filter(|(ch, ..)| project.in_charset(*ch))
-        .collect();
-    items.sort_by_key(|(ch, ..)| *ch);
-    items.dedup_by_key(|(ch, ..)| *ch);
-    for (ch, outline, advance) in items {
-        let contours: Vec<&Contour> = outline.iter().filter(|c| c.points.len() >= 2).collect();
+    for (ch, outline, advance) in collect_items(project) {
+        // Open paths are working lines, not part of the glyph.
+        let mut contours: Vec<&Contour> = outline.iter().filter(|c| !c.open && c.points.len() >= 2).collect();
         if contours.is_empty() {
             skipped.push(ch);
             continue;
+        }
+        let merged;
+        if options.remove_overlap && contours.len() > 1 {
+            let owned: Vec<Contour> = contours.iter().map(|c| (*c).clone()).collect();
+            merged = fidel_core::pathops::remove_overlap(&owned);
+            if !merged.is_empty() {
+                contours = merged.iter().collect();
+            }
         }
         let name = glyph_name(ch);
         let glyph = simple_glyph(&contours)
@@ -137,8 +151,84 @@ pub fn export(project: &Project, options: &ExportOptions) -> Result<ExportedFont
     if exported.is_empty() {
         return Err(ExportError::NothingDrawn);
     }
-    let bytes = build(project, options, family, &glyphs)?;
+    glyphs.extend(alternate_glyphs(project, &exported)?);
+    let bytes = build(project, options, family, &glyphs, None)?;
     Ok(ExportedFont { bytes, exported, skipped })
+}
+
+/// The characters an export would include: those with a closed outline.
+pub fn exported_chars(project: &Project) -> Vec<char> {
+    collect_items(project)
+        .into_iter()
+        .filter(|(_, outline, _)| outline.iter().any(|c| !c.open && c.points.len() >= 2))
+        .map(|(c, ..)| c)
+        .collect()
+}
+
+/// The first two glyphs of every font: .notdef and the space.
+fn fixed_glyphs(project: &Project) -> Vec<GlyphOut> {
+    let upm = project.metrics.units_per_em;
+    vec![
+        notdef(f64::from(upm)),
+        GlyphOut {
+            name: "space".into(),
+            codepoint: Some(' '),
+            advance: project.info.space_advance(upm).round() as u16,
+            glyph: Glyph::Empty,
+        },
+    ]
+}
+
+/// Every fidel and symbol in the project's character sets, by codepoint,
+/// with its outline and advance.
+/// Alternates of exported characters, as unencoded glyphs.
+fn alternate_glyphs(project: &Project, exported: &[char]) -> Result<Vec<GlyphOut>, ExportError> {
+    let mut out = Vec::new();
+    for a in project.alternates.values().filter(|a| exported.contains(&a.of)) {
+        let contours: Vec<&Contour> = a.contours.iter().filter(|c| !c.open && c.points.len() >= 2).collect();
+        if contours.is_empty() {
+            continue;
+        }
+        let name = a.glyph_name();
+        let glyph = simple_glyph(&contours)
+            .map_err(|reason| ExportError::BadOutline { glyph: format!("{} ({name})", a.label()), reason })?;
+        out.push(GlyphOut { name, codepoint: None, advance: to_u16(a.advance_width), glyph });
+    }
+    Ok(out)
+}
+
+fn collect_items(project: &Project) -> Vec<(char, Vec<Contour>, f64)> {
+    let mut items: Vec<(char, Vec<Contour>, f64)> = Order::ALL
+        .iter()
+        .chain(Order::EXTRA.iter())
+        .flat_map(|&o| project.resolve_order(o))
+        .filter_map(|f| {
+            let ch = f.codepoint?;
+            Some((ch, f.contours.into_iter().map(|c| c.contour).collect(), f.advance_width))
+        })
+        .chain(
+            project
+                .symbols
+                .values()
+                .map(|s| (s.codepoint, project.symbol_outline(&s.id), project.symbol_advance(&s.id))),
+        )
+        .filter(|(ch, ..)| project.in_charset(*ch) && !project.info.excluded.contains(ch))
+        .collect();
+    items.sort_by_key(|(ch, ..)| *ch);
+    items.dedup_by_key(|(ch, ..)| *ch);
+    items
+}
+
+/// A four-byte vendor tag: letters and digits, padded with spaces, "NONE"
+/// when empty.
+fn vendor_tag(id: &str) -> [u8; 4] {
+    let clean: Vec<u8> = id.bytes().filter(|b| b.is_ascii_alphanumeric()).take(4).collect();
+    if clean.is_empty() {
+        return *b"NONE";
+    }
+    let mut out = [b' '; 4];
+    out[..clean.len()].copy_from_slice(&clean);
+    out
 }
 
 fn build(
@@ -146,6 +236,7 @@ fn build(
     options: &ExportOptions,
     family: &str,
     glyphs: &[GlyphOut],
+    var: Option<variable::VarTables>,
 ) -> Result<Vec<u8>, ExportError> {
     let write_err = |e: &dyn std::fmt::Display| ExportError::Write(e.to_string());
     let metrics = &project.metrics;
@@ -190,13 +281,15 @@ fn build(
     let (glyf, loca, loca_format) = builder.build();
     let font_box = font_box.unwrap_or_default();
 
-    // Vertical metrics: room for the tallest and deepest outline, and at
-    // least the usual 80/20 split of the em.
-    let ascender = font_box.y_max.max((upm_f * 0.8).round() as i16);
-    let descender = font_box.y_min.min(-(upm_f * 0.2).round() as i16);
-    let line_gap = (upm_f * 0.2).round() as i16;
+    // Vertical metrics: the same in every master and instance.
+    let vm = options.vertical.unwrap_or_else(|| info::vertical_metrics(project));
+    let (ascender, descender, line_gap) = (vm.ascender, vm.descender, vm.line_gap);
     let pa_top = to_i16(metrics.pa_top);
 
+    // A slanted master leans the caret and marks the font italic.
+    let italic = metrics.italic_angle;
+    let (caret_rise, caret_run) =
+        if italic == 0.0 { (1, 0) } else { (upm as i16, (upm_f * italic.to_radians().tan()).round() as i16) };
     let time = LongDateTime::new(options.timestamp + EPOCH_1904_TO_1970);
     let head = Head::new(
         Fixed::from_f64(options.version),
@@ -209,7 +302,7 @@ fn build(
         font_box.y_min,
         font_box.x_max,
         font_box.y_max,
-        MacStyle::empty(),
+        if italic != 0.0 { MacStyle::ITALIC } else { MacStyle::empty() },
         8,
         match loca_format {
             LocaFormat::Short => 0,
@@ -225,8 +318,8 @@ fn build(
         FWord::new(if min_lsb == i16::MAX { 0 } else { min_lsb }),
         FWord::new(if min_rsb == i16::MAX { 0 } else { min_rsb }),
         FWord::new(if max_extent == i16::MIN { 0 } else { max_extent }),
-        1,
-        0,
+        caret_rise,
+        caret_run,
         0,
         num_glyphs,
     );
@@ -257,17 +350,41 @@ fn build(
         .collect();
     let first_char = mappings.iter().map(|(c, _)| *c as u32).min().unwrap_or(0x20);
     let last_char = mappings.iter().map(|(c, _)| *c as u32).max().unwrap_or(0x20);
+    let names: Vec<String> = glyphs.iter().map(|g| g.name.clone()).collect();
+    let first_name = var.as_ref().and_then(|v| v.names.iter().map(|n| n.0).max()).map_or(256, |m| m + 1);
+    let layout = features::compile(project, &names, first_name).or_else(|errs| {
+        if !options.skip_bad_features {
+            return Err(errs);
+        }
+        let mut plain = project.clone();
+        plain.features.code.clear();
+        plain.features.classes.clear();
+        features::compile(&plain, &names, first_name)
+    });
+    let layout = layout.map_err(|errs| {
+        let e = errs.iter().find(|e| e.error).or(errs.first());
+        ExportError::Features(e.map_or_else(String::new, |e| match e.line {
+            Some(l) => format!("line {l}: {}", e.message),
+            None => e.message.clone(),
+        }))
+    })?;
     let cmap = Cmap::from_mappings(mappings).map_err(|e| write_err(&e))?;
 
     let avg_width = {
         let drawn: Vec<u32> = glyphs.iter().filter(|g| g.advance > 0).map(|g| u32::from(g.advance)).collect();
         (drawn.iter().sum::<u32>() / drawn.len().max(1) as u32) as i16
     };
+    let ranges = info::unicode_ranges(glyphs.iter().filter_map(|g| g.codepoint));
+    let vendor = vendor_tag(&project.info.vendor_id);
     let os2 = Os2 {
         x_avg_char_width: avg_width,
-        us_weight_class: 400,
-        us_width_class: 5,
-        fs_type: 0,
+        us_weight_class: options
+            .weight_class
+            .or(project.info.weight_class)
+            .unwrap_or_else(|| info::weight_from_style(&options.style_name))
+            .clamp(1, 1000),
+        us_width_class: options.width_class.or(project.info.width_class).unwrap_or(5).clamp(1, 9),
+        fs_type: project.info.embedding.fs_type(),
         y_subscript_x_size: (upm_f * 0.65).round() as i16,
         y_subscript_y_size: (upm_f * 0.6).round() as i16,
         y_subscript_y_offset: (upm_f * 0.075).round() as i16,
@@ -276,18 +393,23 @@ fn build(
         y_superscript_y_offset: (upm_f * 0.35).round() as i16,
         y_strikeout_size: (upm_f * 0.05).round() as i16,
         y_strikeout_position: (f64::from(pa_top) * 0.5).round() as i16,
-        // Basic Latin (bit 0, for the space) and Ethiopic (bit 75).
-        ul_unicode_range_1: 1,
-        ul_unicode_range_3: 1 << (75 - 64),
-        ach_vend_id: Tag::new(b"NONE"),
-        fs_selection: SelectionFlags::REGULAR | SelectionFlags::USE_TYPO_METRICS,
+        ul_unicode_range_1: ranges[0],
+        ul_unicode_range_2: ranges[1],
+        ul_unicode_range_3: ranges[2],
+        ul_unicode_range_4: ranges[3],
+        ach_vend_id: Tag::new(&vendor),
+        fs_selection: if italic != 0.0 {
+            SelectionFlags::ITALIC | SelectionFlags::USE_TYPO_METRICS
+        } else {
+            SelectionFlags::REGULAR | SelectionFlags::USE_TYPO_METRICS
+        },
         us_first_char_index: first_char.min(0xFFFF) as u16,
         us_last_char_index: last_char.min(0xFFFF) as u16,
         s_typo_ascender: ascender,
         s_typo_descender: descender,
         s_typo_line_gap: line_gap,
-        us_win_ascent: ascender.max(0) as u16,
-        us_win_descent: descender.unsigned_abs(),
+        us_win_ascent: vm.win_ascent,
+        us_win_descent: vm.win_descent,
         ul_code_page_range_1: Some(1),
         ul_code_page_range_2: Some(0),
         sx_height: Some(pa_top),
@@ -306,7 +428,7 @@ fn build(
     let mut records: Vec<(u16, String)> = vec![
         (1, family.to_string()),
         (2, style.to_string()),
-        (3, format!("{version};NONE;{ps_name};{}", options.timestamp)),
+        (3, format!("{version};{};{ps_name};{}", String::from_utf8_lossy(&vendor).trim(), options.timestamp)),
         (4, full),
         (5, version),
         (6, ps_name),
@@ -314,17 +436,39 @@ fn build(
     if !options.designer.trim().is_empty() {
         records.push((9, options.designer.trim().to_string()));
     }
-    records.sort_by_key(|(id, _)| *id);
+    let fi = &project.info;
+    for (id, text) in [
+        (0, &fi.copyright),
+        (7, &fi.trademark),
+        (8, &fi.manufacturer),
+        (10, &fi.description),
+        (11, &fi.vendor_url),
+        (12, &fi.designer_url),
+        (13, &fi.license),
+        (14, &fi.license_url),
+    ] {
+        if !text.trim().is_empty() {
+            records.push((id, text.trim().to_string()));
+        }
+    }
+    if let Some(v) = &var {
+        records.extend(v.names.iter().cloned());
+    }
+    records.extend(layout.names.iter().cloned());
+    let mut records: Vec<(u16, u16, String)> = records.into_iter().map(|(id, s)| (0x409, id, s)).collect();
+    records.extend(info::localized_names(&project.info.localized_family, style));
+    records.sort_by_key(|(lang, id, _)| (*lang, *id));
     let name = Name::new(
         records
             .into_iter()
-            .map(|(id, s)| NameRecord::new(3, 1, 0x409, NameId::new(id), OffsetMarker::new(s)))
+            .map(|(lang, id, s)| NameRecord::new(3, 1, lang, NameId::new(id), OffsetMarker::new(s)))
             .collect(),
     );
 
     let mut post = Post::new_v2(glyphs.iter().map(|g| g.name.as_str()));
     post.underline_position = FWord::new(-(upm_f * 0.1).round() as i16);
     post.underline_thickness = FWord::new((upm_f * 0.05).round() as i16);
+    post.italic_angle = Fixed::from_f64(-italic);
 
     let mut font = FontBuilder::new();
     font.add_table(&head)
@@ -338,6 +482,13 @@ fn build(
         .and_then(|f| f.add_table(&loca))
         .and_then(|f| f.add_table(&glyf))
         .map_err(|e| write_err(&e))?;
+    for (tag, data) in &layout.tables {
+        let (tag, data) = (*tag, data.clone());
+        font.add_raw(tag, data);
+    }
+    if let Some(v) = var {
+        v.add_to(&mut font).map_err(|e| write_err(&e))?;
+    }
     Ok(font.build())
 }
 
@@ -433,12 +584,7 @@ fn to_quadratics(cubic: CubicBez) -> Vec<kurbo::QuadBez> {
 
 /// AGL-style name: uni1200.
 pub fn glyph_name(c: char) -> String {
-    let cp = c as u32;
-    if cp <= 0xFFFF {
-        format!("uni{cp:04X}")
-    } else {
-        format!("u{cp:05X}")
-    }
+    fidel_core::features::glyph_name(c)
 }
 
 fn postscript_name(family: &str, style: &str) -> String {

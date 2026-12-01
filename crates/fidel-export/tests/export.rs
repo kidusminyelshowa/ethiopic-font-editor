@@ -185,3 +185,157 @@ fn exports_only_the_chosen_character_sets() {
     assert!(!font.exported.contains(&'ሏ') && !font.exported.contains(&'።'));
     assert!(!p.symbols["uni1362"].contours.is_empty());
 }
+
+/// The kern value a shaper would apply between two glyphs: the first
+/// subtable of the lookup that holds the pair.
+fn kern(font: &FontRef, l: char, r: char) -> Option<i16> {
+    use skrifa::raw::tables::gpos::{PairPos, PositionLookup};
+    let cmap = font.charmap();
+    let (g1, g2) = (cmap.map(l)?, cmap.map(r)?);
+    let (h1, h2) = (skrifa::GlyphId16::try_from(g1).ok()?, skrifa::GlyphId16::try_from(g2).ok()?);
+    let gpos = font.gpos().ok()?;
+    let lookups = gpos.lookup_list().ok()?;
+    let lookup = lookups.lookups().get(0).ok()?;
+    let PositionLookup::Pair(lookup) = lookup else { return None };
+    let subs = lookup.subtables();
+    for sub in subs.iter() {
+        match sub.ok()? {
+            PairPos::Format1(t) => {
+                let Some(i) = t.coverage().ok()?.get(g1) else { continue };
+                let set = t.pair_sets().get(i as usize).ok()?;
+                if let Some(rec) =
+                    set.pair_value_records().iter().filter_map(Result::ok).find(|p| p.second_glyph() == h2)
+                {
+                    return rec.value_record1().x_advance();
+                }
+            }
+            PairPos::Format2(t) => {
+                if t.coverage().ok()?.get(g1).is_none() {
+                    continue;
+                }
+                let c1 = t.class_def1().ok()?.get(h1);
+                let c2 = t.class_def2().ok()?.get(h2);
+                let rec = t.class1_records().get(c1 as usize).ok()?;
+                let v = rec.class2_records().get(c2 as usize).ok()?.value_record1().x_advance();
+                if v.is_some() {
+                    return v;
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+#[test]
+fn kerning_is_written_with_exceptions_first() {
+    use fidel_core::kerning::KernSide;
+    let mut p = project();
+    let k = &mut p.kerning;
+    k.set_class(KernSide::Left, "ha", &['ሀ', 'ሁ'], None).unwrap();
+    k.set_class(KernSide::Right, "la", &['ለ', 'ሉ'], None).unwrap();
+    k.set_pair("@ha", "@la", Some(-40)).unwrap();
+    k.set_pair("ሁ", "ሉ", Some(12)).unwrap();
+    k.set_pair("ለ", "ሀ", Some(-7)).unwrap();
+    let font = export(&p, &ExportOptions::new("Test Geez")).unwrap();
+    let font = FontRef::new(&font.bytes).unwrap();
+    assert_eq!(kern(&font, 'ሀ', 'ለ'), Some(-40));
+    assert_eq!(kern(&font, 'ሁ', 'ለ'), Some(-40));
+    assert_eq!(kern(&font, 'ሁ', 'ሉ'), Some(12));
+    assert_eq!(kern(&font, 'ለ', 'ሀ'), Some(-7));
+    assert_eq!(kern(&font, 'ሉ', 'ሀ'), None);
+}
+
+#[test]
+fn no_kerning_no_gpos() {
+    let font = export(&project(), &ExportOptions::new("Test Geez")).unwrap();
+    assert!(FontRef::new(&font.bytes).unwrap().gpos().is_err());
+}
+
+#[test]
+fn italic_angle_marks_the_font_italic() {
+    let mut p = project();
+    p.slant_master(12.0);
+    let font = export(&p, &ExportOptions::new("Test Geez")).unwrap();
+    let font = FontRef::new(&font.bytes).unwrap();
+    assert!((font.post().unwrap().italic_angle().to_f64() + 12.0).abs() < 1e-3);
+    assert!(font.os2().unwrap().fs_selection().contains(skrifa::raw::tables::os2::SelectionFlags::ITALIC));
+    assert!(font.hhea().unwrap().caret_slope_run() > 0);
+}
+
+#[test]
+fn font_info_goes_into_os2_and_name() {
+    let mut p = project();
+    p.info.vendor_id = "HOHE".into();
+    p.info.copyright = "Copyright 2026 Test".into();
+    p.info.license_url = "https://openfontlicense.org".into();
+    p.info.localized_family.insert("am".into(), "ሙከራ".into());
+    p.info.embedding = Embedding::Editable;
+    p.info.vertical.line_gap = Some(100.0);
+    let font =
+        export(&p, &ExportOptions { style_name: "Bold".into(), ..ExportOptions::new("Test Geez") }).unwrap();
+    let f = FontRef::new(&font.bytes).unwrap();
+    let os2 = f.os2().unwrap();
+    assert_eq!(os2.us_weight_class(), 700);
+    assert_eq!(os2.fs_type(), 8);
+    assert_eq!(&os2.ach_vend_id().to_be_bytes(), b"HOHE");
+    assert_eq!(os2.s_typo_line_gap(), 100);
+    assert!(os2.ul_unicode_range_3() & (1 << (75 - 64)) != 0, "Ethiopic");
+    assert!(os2.ul_unicode_range_1() & 1 != 0, "Basic Latin for the space");
+    let copy = f.localized_strings(skrifa::string::StringId::COPYRIGHT_NOTICE).english_or_first().unwrap();
+    assert_eq!(copy.to_string(), "Copyright 2026 Test");
+    let am = f
+        .localized_strings(skrifa::string::StringId::FAMILY_NAME)
+        .find(|s| s.language() == Some("am-ET"))
+        .map(|s| s.to_string());
+    assert_eq!(am.as_deref(), Some("ሙከራ"));
+}
+
+#[test]
+fn vertical_metrics_cover_every_master() {
+    let mut p = project();
+    let vm = fidel_export::info::vertical_metrics(&p);
+    assert!(vm.ascender >= 800 && vm.descender <= -200);
+    assert!(vm.win_ascent as i16 >= vm.y_max && -(vm.win_descent as i32) <= i32::from(vm.y_min));
+    assert!(fidel_export::info::clipped(&p, &vm).is_empty());
+    p.info.vertical.win_ascent = Some(100.0);
+    let vm = fidel_export::info::vertical_metrics(&p);
+    assert!(!fidel_export::info::clipped(&p, &vm).is_empty(), "a short Windows ascent clips");
+}
+
+#[test]
+fn qa_report_lists_problems_with_glyphs_to_open() {
+    let mut p = project();
+    p.info.vertical.win_ascent = Some(100.0);
+    let r = fidel_export::qa::report(&p, "Test Geez");
+    let metrics: Vec<_> = r.items.iter().filter(|i| i.category == "metrics").collect();
+    assert!(!metrics.is_empty());
+    assert!(metrics.iter().all(|i| i.target.is_some()), "clipped glyphs open in the editor");
+    assert!(r.items.iter().any(|i| i.category == "coverage" && i.message.starts_with("Amharic")));
+    assert!(r.items.iter().any(|i| i.category == "naming" && i.message.contains("copyright")));
+    let named = fidel_export::qa::report(&p, "");
+    assert!(named.errors > r.errors, "a missing family name is an error");
+}
+
+#[test]
+fn export_profile_writes_every_format_with_filters() {
+    let mut p = project();
+    p.info.excluded.insert('ሌ');
+    let dir = std::env::temp_dir().join("hohe-profile-test");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let profile = ExportProfile {
+        formats: [ExportFormat::Ttf, ExportFormat::Woff, ExportFormat::Ufo].into(),
+        languages: [fidel_core::charset::Language::Amharic].into(),
+        ..Default::default()
+    };
+    let run = fidel_export::profile::run(&p, &profile, &ExportOptions::new("Test Geez"), &dir);
+    assert!(run.problems.is_empty(), "{:?}", run.problems);
+    assert_eq!(run.files.len(), 3, "{:?}", run.files);
+    let ttf = std::fs::read(dir.join("TestGeez-Regular.ttf")).unwrap();
+    let woff = std::fs::read(dir.join("TestGeez-Regular.woff")).unwrap();
+    assert!(woff.starts_with(b"wOFF") && woff.len() < ttf.len());
+    let back = fidel_export::import::read_binary(&woff).unwrap();
+    assert!(back.glyphs.contains_key(&'ሀ'));
+    assert!(!back.glyphs.contains_key(&'ሌ'), "excluded glyphs stay out");
+}
