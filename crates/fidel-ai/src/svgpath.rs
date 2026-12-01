@@ -116,7 +116,7 @@ pub fn parse_svg_down(d: &str, flip: f64, first_id: u32) -> Result<Vec<Contour>,
         match c.to_ascii_uppercase() {
             'M' => {
                 finish(&mut pts, &mut contours);
-                for (k, xy) in args.chunks_exact(2).enumerate() {
+                for (k, xy) in args.as_chunks::<2>().0.iter().enumerate() {
                     cur = at(xy[0], xy[1], cur);
                     if k == 0 {
                         sub_start = cur;
@@ -128,7 +128,7 @@ pub fn parse_svg_down(d: &str, flip: f64, first_id: u32) -> Result<Vec<Contour>,
                 last_q = None;
             }
             'L' => {
-                for xy in args.chunks_exact(2) {
+                for xy in args.as_chunks::<2>().0 {
                     cur = at(xy[0], xy[1], cur);
                     let p = up(cur);
                     pts.push(Point::line(next_id(), p.x, p.y));
